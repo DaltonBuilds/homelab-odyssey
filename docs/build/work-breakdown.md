@@ -4,6 +4,8 @@
 
 This document translates the build docs into planned work items. Tracking uses YouTrack Cloud project `Homelab` (`HOMELAB`); the MCP integration is connected. This is a scope reference, not a record of live ticket status.
 
+> **Fast path (2026-11-28):** until [HOMELAB-116](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) is Done, the order of work and the in/out scope come from [fast-path.md](fast-path.md). A gate there requires only the tier's non-deferred epics.
+
 **Scope discipline:** don't over-invest before building. **Tier 0 is fully broken down** below — that is what you enter first. Tiers 1–5 are intentionally left at **milestone + epic** granularity; explode each tier's stories at the start of that tier, when the detail is real and stable.
 
 ---
@@ -23,7 +25,7 @@ This document translates the build docs into planned work items. Tracking uses Y
 
 **Issue types / labels:** `Epic`, `Story`, `Task`, `Spike`, `Bug`; use `gate` as a label. Component labels reuse the platform vocabulary: `proxmox`, `network`, `openbao`, `k8s-prod`, `k8s-dev`, `k8s-mgmt`, `gitops`, `security`, `observability`, `identity`, `storage`, `dr`, `supply-chain`.
 
-**Live Stage values (verified 2026-09-27):** `Backlog → Ready → In Progress → In Review → Done` (+ `Blocked`). A tier's **Gate** story stays `Blocked` until every epic in the milestone is `Done`; it blocks the next milestone.
+**Live Stage values (verified 2026-09-27):** `Backlog → Ready → In Progress → In Review → Done` (+ `Blocked`). A tier's **Gate** story stays `Blocked` until every epic in the milestone is `Done`; it blocks the next milestone. *(While the fast path runs, deferred epics are listed on the gate as skipped and don't block it: see [fast-path.md](fast-path.md).)*
 
 **IDs:** keep the phase number in the title (`[0.5] Initialize OpenBao HA cluster`) so an issue always round-trips to a build-doc section.
 
