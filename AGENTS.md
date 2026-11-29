@@ -11,6 +11,8 @@ Project tracking uses YouTrack Cloud: project `Homelab`, issue prefix `HOMELAB`.
 
 ## Planning and changes
 
+- **Current plan:** until HOMELAB-116 is Done, "what next" follows `docs/build/fast-path.md`: the first epic in its order table that isn't Done. Respect each epic's in/out scope. Don't start deferred items unless the owner asks or a trigger in that doc fires.
+
 - For "what next", read the relevant epic, applicable open children, blockers, priorities, and acceptance criteria. Recommend a specific existing issue ID and explain its prerequisites and readiness. Say when live data is unavailable.
 - Before creating work, search the tracker for existing titles and phase IDs. Draft concise scope and measurable acceptance criteria from the docs.
 - When the user asks to discuss tickets first, create the requested container and continue the discussion; create tickets when the user says to proceed. Otherwise perform requested ticket writes directly and report their IDs.
