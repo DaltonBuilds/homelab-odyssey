@@ -13,6 +13,8 @@ This is the entry point for the build. Work through the tiers **sequentially** �
 - [Proxmox baseline and remote management](build/proxmox-baseline.md) — Phase 0.1 Ansible adoption, managed Tailscale and recovery checks
 - [Network Reference](build/02-network-reference.md) — VLAN plan, BGP ASNs, IP allocation, LB pools
 - [OpenBao auto-unseal recovery](build/openbao-unseal-recovery.md) — what the GCP KMS seal depends on, what recovery keys can't do, and recovery per failure
+- [OpenBao Raft snapshot restore](build/openbao-raft-restore.md) — where the snapshots are, which failure calls for one, and restoring into a running or rebuilt cluster
+- [homelab-prod etcd restore](build/rke2-etcd-restore.md) — where the etcd snapshots are and `rke2 --cluster-reset` from one
 
 ## Canonical build order
 
