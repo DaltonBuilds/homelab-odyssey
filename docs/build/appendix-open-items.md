@@ -65,7 +65,7 @@ The VyOS pair went live on 2026-10-28 ([HOMELAB-17](https://daltonbuilds.youtrac
 
 **New open items:**
 
-20. **LoadBalancer reachability and VyOS peering path** *(Phase 0.3 build, 2026-10-28)*. The `*.240/28` pools sit inside connected `/24`s, so same-VLAN clients cannot reach BGP-only LB IPs. VyOS is on VLAN 40 only, so Phase 2.1c's VLAN 50/60 peers need sub-interfaces, multihop or a different peer, and LB return traffic is asymmetric through UniFi. Decide before Cilium peers: [HOMELAB-42](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-42).
+20. **LoadBalancer reachability and VyOS peering path** *(Phase 0.3 build, 2026-10-28)*. The `*.240/28` pools sit inside connected `/24`s, so same-VLAN clients cannot reach BGP-only LB IPs. VyOS is on VLAN 40 only, so Phase 2.1c's VLAN 50/60 peers need sub-interfaces, multihop or a different peer, and LB return traffic is asymmetric through UniFi. Decide before Cilium peers: [HOMELAB-42](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-42). **Resolved 2026-12-06 by [ADR-014](01-adrs.md#adr-014--loadbalancer-ips-over-bgp-to-the-unifi-gateway-not-vyos-2026-12-06):** Cilium peers with the UniFi gateway on-link; VyOS is out of the LoadBalancer path.
 
 ---
 

@@ -29,7 +29,8 @@
 | ASN    | Speaker             | Notes                                            |
 | ------ | ------------------- | ------------------------------------------------ |
 | 65000  | bgp-01, bgp-02 (VyOS) | iBGP between the two routers (full mesh, 2 peers) |
-| 65001  | homelab-prod Cilium   | eBGP to bgp-01 and bgp-02                          |
+| 65000  | UniFi gateway (UCG Fiber) | eBGP to homelab-prod Cilium on VLAN 50 (ADR-014). Never peers with VyOS |
+| 65001  | homelab-prod Cilium   | eBGP to the UniFi gateway `192.168.50.1` (ADR-014; was bgp-01/bgp-02) |
 | 65002  | homelab-dev Cilium        | eBGP to bgp-01 and bgp-02                          |
 | 65003  | homelab-mgmt Cilium   | eBGP to bgp-01 and bgp-02 *(v5.1: was implicit — see Phase 2.1b)* |
 | 65004  | ephemeral clusters    | eBGP, reused by whichever ephemeral cluster is live *(v5.1)* |
@@ -51,7 +52,7 @@
 | bgp-01 (VyOS)           | 192.168.40.10   | 40   | BGP router, VRRP master                 | VM on pve-01    |
 | bgp-02 (VyOS)           | 192.168.40.11   | 40   | BGP router, VRRP backup                 | VM on pve-02    |
 | UniFi gateway | 192.168.40.1 | 40 | Confirmed Proxmox/platform gateway; DNS if enabled | UniFi |
-| bgp-vrrp (virtual) | 192.168.40.12 | 40 | VRRP next hop for LB routes (live 2026-10-28) | Floats bgp-01↔bgp-02 |
+| bgp-vrrp (virtual) | 192.168.40.12 | 40 | VRRP VIP (live 2026-10-28); LB next hop until 2026-12-06 (ADR-014) | Floats bgp-01↔bgp-02 |
 | vault-01 (Vault)       | 192.168.40.20   | 40   | Vault HA node 1 (Raft leader candidate) | VM on pve-01    |
 | vault-02 (Vault)       | 192.168.40.21   | 40   | Vault HA node 2                         | VM on pve-02 *(2026-10-28: was pve-03)* |
 | vault-03 (Vault)       | 192.168.40.22   | 40   | Vault HA node 3                         | VM on **pve-03** *(2026-10-28: was pve-02)* |
@@ -94,6 +95,8 @@
 > **What remains accepted, deliberately.** Storage is still a single point of failure: nfs-01 and garage-01 both live on pve-01 and neither is replicated, so a pve-01 loss is a storage outage even though both quorums survive it. This is fine for a lab — the Phase 1.11 snapshot DR covers the data — but it is now the *largest* remaining single-host blast radius, and pve-07's mirror is the obvious future home for a Garage replica or a relocated nfs-01 (ADR-011 role 4). The mirror is now verified as **2×2TB WD_BLACK SN850X, ~1.8TiB usable** (2026-09-13). Existing VM sizes and placements remain unchanged. Additional headroom makes a future Garage replica more practical, but evaluate it after measuring real object-storage needs; NFS relocation and a NAS remain deferred decisions.
 
 ### LoadBalancer pools (BGP-advertised)
+
+> **As built (2026-12-06, [ADR-014](01-adrs.md#adr-014--loadbalancer-ips-over-bgp-to-the-unifi-gateway-not-vyos-2026-12-06)).** homelab-prod's Cilium announces `/32`s from `192.168.50.240–250` to the **UniFi gateway** over BGP, not to VyOS. UniFi's three `/28` static routes to `.12` and VyOS's blackholes for them are gone. The dev and mgmt pools below are plans; when those clusters are built they peer with UniFi too, and their VLANs have same-VLAN clients, so they need an off-link pool or L2 announcements. The note below records the Tier 0 state that led here.
 
 | Pool                    | Range                            | Advertised by      | Consumer               |
 | ----------------------- | -------------------------------- | ------------------ | ---------------------- |

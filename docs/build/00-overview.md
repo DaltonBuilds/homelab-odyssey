@@ -134,7 +134,7 @@ Confirm alignment before starting:
 - [ ] **CNI:** Cilium on both workload clusters, BGP control plane enabled, kube-proxy replacement, Gateway API
 - [ ] **K8s distribution (workloads):** RKE2 with `profile: cis`, secrets encryption-at-rest, audit policy enabled (homelab-prod, homelab-dev)
 - [ ] **K8s distribution (management):** **Talos Linux** — immutable, API-managed (no SSH/shell/package manager), 3-node HA (homelab-mgmt). *(v5 change — ADR-001)*
-- [ ] **Load balancing:** Cilium BGP advertising LB IPs to VyOS (replaces v3's L2 announcements)
+- [ ] **Load balancing:** Cilium BGP advertising LB IPs to the UniFi gateway (replaces v3's L2 announcements; VyOS was the plan until [ADR-014](01-adrs.md#adr-014--loadbalancer-ips-over-bgp-to-the-unifi-gateway-not-vyos-2026-12-06))
 - [ ] **Ingress:** Cilium Gateway API
 - [ ] **GitOps (all clusters):** **Flux** (GitRepository + Kustomization + HelmRelease). Env promotion via kustomize overlays + per-cluster Kustomizations. *(v5: consolidated from ArgoCD — ADR-002)*
 - [ ] **Progressive delivery:** **Flagger** (Flux-native canary / blue-green), replacing Argo Rollouts. *(v5 change — ADR-002)*
