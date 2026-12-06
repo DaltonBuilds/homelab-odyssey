@@ -46,6 +46,8 @@
 
 **Goal:** Each cluster's Cilium agents peer with bgp-01/bgp-02 via eBGP and start advertising LoadBalancer IPs. VyOS resolves the `homelab.internal` domain so services have proper names.
 
+> **As built for homelab-prod (2026-12-06, [ADR-014](01-adrs.md#adr-014--loadbalancer-ips-over-bgp-to-the-unifi-gateway-not-vyos-2026-12-06), [HOMELAB-104](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-104)).** The speakers peer with the **UniFi gateway** `192.168.50.1` (AS 65000), not bgp-01/bgp-02: peering from VLAN 50 to VyOS on VLAN 40 loops through UniFi's `/28` route. The manifests are in homelab-gitops `infrastructure/configs/cilium-lb/` (Cilium `v2` APIs, all four nodes, pool `192.168.50.240–250` with no service selector, every LoadBalancer Service advertised unless labelled `homelab.internal/no-bgp`), applied by Flux. UniFi's side is homelab-infra `unifi/bgp.conf`, uploaded by hand. 2.1b's peers and all of 2.1c below are superseded; 2.1a (DNS) is still open.
+
 #### 2.1a — Internal DNS on VyOS
 
 The BGP routers also serve as the internal DNS authority for `homelab.internal`. Add to both bgp-01 and bgp-02:
@@ -168,7 +170,7 @@ Apply identical manifests on homelab-dev (ASN 65002, pool `192.168.60.240–250`
 
 In Tier 0 we pre-staged peer groups but didn't bind specific peers. Now bind the cluster nodes as peers. On bgp-01:
 
-> **Resolve [HOMELAB-42](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-42) first.** As built in Tier 0, VyOS sits on VLAN 40 only, so the VLAN 50/60 peers below are not directly connected. Choose VyOS sub-interfaces (with VyOS firewall rules), eBGP multihop over VLAN 40, or UniFi as the peer. Also decide how same-VLAN clients reach LB IPs and confirm the asymmetric return path through UniFi works. Add the neighbors through the homelab-infra `vyos_router` inventory rather than by hand.
+> **Superseded ([ADR-014](01-adrs.md#adr-014--loadbalancer-ips-over-bgp-to-the-unifi-gateway-not-vyos-2026-12-06)).** Not done: the clusters peer with UniFi, so VyOS gets no cluster neighbors. Kept for the history of the design.
 
 ```bash
 configure
@@ -201,10 +203,9 @@ Mirror on bgp-02.
 
 - [ ] `dig +short vault.homelab.internal @192.168.40.10` returns all three Vault IPs; repeat against .11 and through UniFi at .1 after conditional forwarding is configured
 - [ ] `dig +short homelab-prod-api.homelab.internal @192.168.40.10` returns `192.168.50.30`
-- [ ] On bgp-01, `show ip bgp summary` shows BGP sessions in `Established` state for every cluster node
-- [ ] On any homelab-prod node, `kubectl exec -n kube-system ds/cilium -- cilium bgp peers` shows two peers (bgp-01, bgp-02) Established
-- [ ] Create a quick test Service with `type: LoadBalancer` and label `io.cilium/lb-pool: homelab-prod`, get an IP from the pool, `ping` that IP from your workstation. Delete the test service.
-- [ ] Failover test: stop bgp-01, the LB IP stays reachable via bgp-02 within ~10 seconds. Restart bgp-01.
+- [x] On every homelab-prod node, `cilium-dbg bgp peers` in the agent shows one peer, `192.168.50.1`, Established *(2026-12-06, ADR-014; was two VyOS peers)*
+- [x] A test `type: LoadBalancer` Service gets an IP from the pool and every node advertises its `/32` (`cilium-dbg bgp routes advertised ipv4 unicast`); it answers from VLAN 10, from VLAN 40 and over Tailscale. Delete the test service. *(2026-12-06; HTTP, not ping)*
+- [x] Failover test: shut down a worker during a request loop. *(2026-12-06: prod-w-03, 49 s of partial failures ending at NodeNotReady, none on rejoin. Replaces "stop bgp-01", which no longer applies.)*
 
 ---
 
