@@ -57,7 +57,7 @@
 | vault-02 (Vault)       | 192.168.40.21   | 40   | Vault HA node 2                         | VM on pve-02 *(2026-10-28: was pve-03)* |
 | vault-03 (Vault)       | 192.168.40.22   | 40   | Vault HA node 3                         | VM on **pve-03** *(2026-10-28: was pve-02)* |
 | nfs-01             | 192.168.40.51   | 40   | NFS + ZFS persistent storage            | VM on pve-01    |
-| garage-01              | 192.168.40.53   | 40   | S3-compatible object storage            | LXC on pve-01   |
+| garage-01              | 192.168.40.53   | 40   | S3-compatible object storage            | LXC on **pve-07** *(ADR-015: was pve-01)* |
 | ts-router-01           | 192.168.40.13   | 40   | Tailscale subnet router for PVE management (guest 110) *(HOMELAB-37)* | LXC on **pve-03** |
 | mgmt-01 (mgmt CP)       | 192.168.40.60   | 40   | homelab-mgmt control plane                | VM on pve-01    |
 | mgmt-02 (mgmt CP)    | 192.168.40.61   | 40   | homelab-mgmt control plane                | VM on **pve-07** *(v5.4: was pve-01)* |
@@ -87,12 +87,12 @@
 >
 > | Host lost | OpenBao Raft | homelab-mgmt etcd | Other impact |
 > | --- | --- | --- | --- |
-> | pve-01 | 2 of 3 — **quorum holds** | 2 of 3 — **quorum holds** | nfs-01 + garage-01 + bgp-01 + prod-w-03 down (storage outage; VRRP fails over to bgp-02) |
+> | pve-01 | 2 of 3 — **quorum holds** | 2 of 3 — **quorum holds** | nfs-01 + bgp-01 + prod-w-03 down (storage outage; VRRP fails over to bgp-02; backups on garage-01 survive on pve-07, ADR-015) |
 > | pve-03 | 2 of 3 — **quorum holds** | unaffected | Tailscale remote management down (ts-router-01); manage from the LAN or console |
 > | pve-07 | unaffected | 2 of 3 — **quorum holds** | prod-gpu-01 + build host down (no platform impact) |
 > | pve-02 | 2 of 3 — **quorum holds** | 2 of 3 — **quorum holds** | homelab-dev entirely down; bgp-02 down |
 >
-> **What remains accepted, deliberately.** Storage is still a single point of failure: nfs-01 and garage-01 both live on pve-01 and neither is replicated, so a pve-01 loss is a storage outage even though both quorums survive it. This is fine for a lab — the Phase 1.11 snapshot DR covers the data — but it is now the *largest* remaining single-host blast radius, and pve-07's mirror is the obvious future home for a Garage replica or a relocated nfs-01 (ADR-011 role 4). The mirror is now verified as **2×2TB WD_BLACK SN850X, ~1.8TiB usable** (2026-09-13). Existing VM sizes and placements remain unchanged. Additional headroom makes a future Garage replica more practical, but evaluate it after measuring real object-storage needs; NFS relocation and a NAS remain deferred decisions.
+> **What remains accepted, deliberately.** Storage is still a single point of failure: nfs-01 and garage-01 both live on pve-01 and neither is replicated, so a pve-01 loss is a storage outage even though both quorums survive it. This is fine for a lab — the Phase 1.11 snapshot DR covers the data — but it is now the *largest* remaining single-host blast radius, and pve-07's mirror is the obvious future home for a Garage replica or a relocated nfs-01 (ADR-011 role 4). The mirror is now verified as **2×2TB WD_BLACK SN850X, ~1.8TiB usable** (2026-09-13). Existing VM sizes and placements remain unchanged. Additional headroom makes a future Garage replica more practical, but evaluate it after measuring real object-storage needs; NFS relocation and a NAS remain deferred decisions. *(2026-12-14, ADR-015: garage-01 itself now runs on pve-07, so a pve-01 loss no longer takes the backups with the data.)*
 
 ### LoadBalancer pools (BGP-advertised)
 

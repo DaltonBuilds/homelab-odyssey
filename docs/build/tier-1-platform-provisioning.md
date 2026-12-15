@@ -551,6 +551,7 @@ module "nfs_server" {
 }
 
 # Garage runs in an LXC container — cheaper, fine for object storage
+# As built (ADR-015): on pve-07, not pve-01; see homelab-infra tofu/.
 resource "proxmox_virtual_environment_container" "garage" {
   node_name    = "pve-01"
   description  = "Garage S3-compatible object storage"
@@ -765,6 +766,8 @@ On `nfs-01` (192.168.40.51), provisioned in Phase 1.3:
 > **Defense-relevant note:** `no_root_squash` is necessary for K8s PVs to function with proper permissions but creates a real attack vector — root in any pod can write as root on the NFS filer. Mitigations: NFS server is on a separate VLAN, firewalled to accept connections only from the named subnets, hardened OS baseline, and Cilium NetworkPolicy will block egress from non-storage namespaces in Tier 2. Document the residual risk in the ADR. The defense-industry framing is exactly this — "we accepted X risk because Y mitigations bring residual risk below threshold."
 
 #### 1.7b — Garage S3 (Ansible role: `roles/garage`)
+
+> **As built (ADR-015, 2026-12-14):** garage-01 is an unprivileged LXC on **pve-07** with a 500 GB `local-zfs` mount point, not on pve-01, and buckets are created per consumer as each one arrives. The list below is the full design.
 
 On the `garage-01` LXC (192.168.40.53):
 
