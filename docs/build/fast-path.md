@@ -8,11 +8,11 @@
 
 homelab-prod (RKE2, 4 nodes) runs a self-hosted app deployed only through `homelab-gitops`, with:
 
-- persistent volumes on NFS (ZFS on nfs-01, snapshotted);
+- persistent volumes on NFS (ZFS on nfs-01, snapshotted), backed up by VolSync to Garage;
 - LoadBalancer IPs and `*.prod.homelab.internal` names reachable from the LAN and over Tailscale;
 - TLS from the OpenBao intermediate via cert-manager;
 - secrets from OpenBao via ESO, never in Git;
-- Postgres via CloudNativePG where an app needs it;
+- Postgres via CloudNativePG where an app needs it, archived to Garage;
 - OpenBao Raft and etcd snapshots off their own VMs.
 
 **Nothing is public.** No Let's Encrypt, public DNS or internet-facing auth. When something needs to be public, plan that platform and networking work at the time.
@@ -50,10 +50,13 @@ Follow the epics in this order; each epic's children say exactly what's in scope
 | 16 | [2.3 ESO](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-108) | |
 | 17 | [2.4 cert-manager (internal issuer)](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-110) | |
 | 18 | [2.6 Gateway API](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-112) | |
-| 19 | [2.8 CloudNativePG](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-114) | pg_dump backups until Garage |
-| 20 | [FP-gate: first app end to end](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) | the finish line |
+| 19 | [2.8 CloudNativePG](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-114) | interim pg_dump backups |
+| 20 | [1.7b Garage on pve-07](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-127) | pulled forward 2026-12-14 ([ADR-015](01-adrs.md)); LXC, not on pve-01 |
+| 21 | [2.8b CNPG backups to Garage](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-129) | Barman plugin, WAL archiving; replaces pg_dump |
+| 22 | [2.18 VolSync](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-131) | app volumes to Garage, declarative restore |
+| 23 | [FP-gate: first app end to end](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) | the finish line; the app is Forgejo |
 
-Estimated at about 30 stories.
+Estimated at about 30 stories, plus about four for the backups pulled forward on 2026-12-14 (ADR-015).
 
 ## Deferred
 
@@ -61,7 +64,8 @@ Nothing here is dropped. Resume after the FP-gate in roughly this order, or earl
 
 | Item | Trigger to pull it forward |
 |---|---|
-| Garage + Garage → AWS Object Lock (1.7b, 1.11a–e), restore drills (1.11g) | first data you'd hate to lose; pve-01 is a single point for nfs-01 |
+| **First after the FP-gate:** Garage → AWS S3 Object Lock (1.11c/d) | backups are on-premises only until then |
+| RKE2 etcd snapshots to Garage (1.11a/b), restore drills (1.11g) | after the off-site copy |
 | [0.8 Transit](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-58) | Harbor/Cosign or an app needing encryption-as-a-service |
 | [0.9 SSH OTP](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-60) + 1.6 | when moving off cloud-init SSH keys |
 | [0.10 Database engine](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-61) | wanting dynamic database credentials |

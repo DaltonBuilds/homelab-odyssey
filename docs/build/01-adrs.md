@@ -257,3 +257,29 @@ Use managed Tailscale's free Personal plan for restricted remote management; def
 - UniFi becomes part of the LoadBalancer control plane. Its BGP config is uploaded by hand; re-upload after every change to `unifi/bgp.conf`. There's no SSH on the gateway yet, so UniFi's acceptance of the import filter is unconfirmed (Cilium only announces pool IPs, so the filter is defence in depth).
 - UniFi and VyOS both use AS 65000. They never peer, so this is harmless; revisit if they ever do.
 - **homelab-dev and homelab-mgmt**, when built, peer with UniFi the same way (65002/65003, their own neighbors and prefix filters). Their pools do have same-VLAN clients: VLAN 40 holds the PVE hosts, OpenBao and `ts-router-01`, and VLAN 60 holds `agents-01`. Those clusters need an off-link pool (a range that exists only as routes) or L2 announcements; decide when they're built.
+
+## ADR-015 — App backups to Garage on pve-07, with VolSync and CNPG's Barman plugin, before the FP-gate (2026-12-14)
+
+**Status:** Accepted by the owner, 2026-12-14. Epics [HOMELAB-127](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-127) (Garage), [HOMELAB-129](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-129) (CNPG to Garage) and [HOMELAB-131](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-131) (VolSync). Changes the [fast path](fast-path.md) order, Phases 1.3e and 1.7b (garage-01's host and form), and the [network reference](02-network-reference.md).
+
+**Context.** The FP-gate's restore check deletes an app's namespace and recovers it from Git and backups. On the fast path, Postgres had only a nightly `pg_dump` (HOMELAB-115), and volumes had only nfs-01's ZFS snapshots. Deleting a namespace deletes its PVCs, and `nfs-csi` archives their directories. The data then survives only on nfs-01, and getting it back takes a shell there. The first real app is Forgejo, which will hold repositories the owner uses, so its backups should restore without manual steps. Garage was deferred until the first data you'd hate to lose. That trigger has fired.
+
+**Decision.**
+1. **Garage moves onto the fast path, before the FP-gate.** It runs as `garage-01`, an **unprivileged LXC on pve-07**: 2 cores, a 1 GiB memory limit, and a 500 GB `local-zfs` mount point for its data, at 192.168.40.53 on VLAN 40. It is a single node, and each consumer gets its own bucket and key, kept in OpenBao.
+2. **Postgres backs up with CNPG's Barman Cloud plugin** (CNPG-I) to Garage: continuous WAL archiving plus scheduled base backups. A restore is a `Cluster` with `bootstrap.recovery`. This replaces the interim `pg_dump`.
+3. **App volumes back up with VolSync** (restic) to Garage. An app's PVC names a `ReplicationDestination` as its `dataSourceRef`, so a recreated PVC fills itself from the latest backup. Velero (Phase 4.14) stays planned for whole-cluster DR. It is not used for per-app restores.
+4. **The off-site copy** to AWS S3 with Object Lock (1.11c/d) comes first after the FP-gate.
+
+**Rationale.**
+- **Host.** pve-07 isn't pve-01, so losing one host can't take both the app data (nfs-01) and its backups. pve-07's 2×2 TB NVMe mirror gives Garage disk redundancy that nfs-01's single disk lacks, and the 2026-09 failure-domain review already named it as the place for Garage.
+- **LXC rather than VM.** The memory limit is a ceiling, not a reservation, and the data sits on a native ZFS dataset, cached once in the host's ARC. A zvol would add a second page cache inside a VM. That matters on pve-07, whose RAM is budgeted for the future vLLM VM and mgmt-02. This is also the guide's original form for Garage.
+- **VolSync rather than Velero for app volumes.** The restore is declarative and per PVC, and it fits Flux: delete the namespace, Flux recreates it, and the data returns. Velero restores are imperative (`velero restore`) and work at namespace or cluster scope.
+- **The Barman plugin rather than `barmanObjectStore`.** The in-tree Barman support is deprecated in favor of CNPG-I plugins.
+
+**Consequences.**
+- **Isolation.** An LXC shares pve-07's kernel, so a container escape reaches a host that also runs agents-01 and later the GPU VM. The container is unprivileged, and Garage needs no extra privileges.
+- **Tooling.** OpenTofu gains a container resource next to the VM module. The Ansible baseline for an LXC is separate from `vm_baseline`.
+- **Garage doesn't serve TLS,** so the role puts a TLS front end on its S3 port.
+- **Until the off-site copy exists,** backups are on-premises only, and a fire or a theft takes both copies.
+- **Reboots.** pve-07 reboots for GPU and Tier 5 work pause backups. CNPG keeps WAL on the primary until the archive is reachable again.
+- **Fast-path scope** grows by three epics, about four stories.
