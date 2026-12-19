@@ -2,6 +2,8 @@
 
 [← Docs index](../README.md) · [Work breakdown](work-breakdown.md)
 
+> **Historical: finished 2026-12-19.** The [FP-gate](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) is Done, so this document no longer sets the order of work. Its record of what was built is in [Outcome](#outcome-2026-12-19), and where to go next is in [Recommended order to resume](#recommended-order-to-resume). The rest of the document is kept as it was decided.
+
 **Decided 2026-11-28 (owner).** The owner has a 90-day project elsewhere and wants a usable Kubernetes platform for self-hosting first. Everything else continues afterwards, as free time allows. Until the [FP-gate](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) is Done, **this document sets the order of work.** The tier docs still define *how* each phase is built, and the epics on this path record which parts of each phase are in or out. YouTrack is the source of truth for status.
 
 ## Definition of done
@@ -58,9 +60,46 @@ Follow the epics in this order; each epic's children say exactly what's in scope
 
 Estimated at about 30 stories, plus about four for the backups pulled forward on 2026-12-14 (ADR-015).
 
+## Outcome (2026-12-19)
+
+homelab-prod meets the definition of done. [Forgejo](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-116) (the LTS line) runs at `https://git.prod.homelab.internal`, deployed only from `homelab-gitops`. It's reachable from the LAN and over Tailscale and from nowhere else. Its data and database back up to Garage. Deleting its namespace and recovering it from Git and Garage took **2m59s with no manual steps**, and every repo ref, file and database row came back identical.
+
+**Built, by layer** (versions as pinned in the repos at the finish):
+
+- **Tier 0:** OpenBao 2.6.x on three Raft VMs with GCP KMS auto-unseal, the offline root CA and the OpenBao intermediate, AppRole auth, KV v2, and the `pass` layout.
+- **Tier 1:**
+  - OpenTofu (`homelab-infra/tofu`, encrypted local state) and Ansible with OpenBao auth.
+  - VMs: prod-cp-01, prod-w-01 to 03, and nfs-01 (ZFS `tank/homelab-prod`), with the slim `vm_baseline`.
+  - RKE2 v1.36.6 with Cilium 1.20 and the CIS profile, so Pod Security is `restricted` by default.
+  - OpenBao Raft and etcd snapshots to nfs-01, the admin kubeconfig, and the Tailscale route to the API.
+- **Tier 2** (all through Flux 2.10.1 from `homelab-gitops`):
+  - **Storage:** csi-driver-nfs 4.13.6.
+  - **Networking:** Cilium LoadBalancer IPs announced over BGP to the UniFi gateway ([ADR-014](01-adrs.md)), and Gateway API v1.6.3 with one Gateway at `192.168.50.240` behind UniFi's `*.prod.homelab.internal` record.
+  - **Secrets and certificates:** OpenBao Kubernetes auth, External Secrets Operator 2.15.0, and cert-manager v1.21.3 with the `openbao-internal` ClusterIssuer and a wildcard certificate.
+  - **Postgres:** CloudNativePG 1.30.2 with the Barman Cloud plugin.
+  - **Backups:** Garage on pve-07 (`garage-01`, an unprivileged LXC behind TLS, [ADR-015](01-adrs.md)), with CNPG WAL archiving and base backups plus VolSync 0.17.0 (restic) volume backups to it.
+
+**Learned along the way** (details in the PRs and HOMELAB-116):
+
+- **A VolSync restore lost file owners.** csi-driver-nfs unpacks the populator's snapshot with Go code that never sets owners, so restored files belonged to root and Forgejo (uid 1000) couldn't start. `controller.useTarCommandInSnapshot: true` (GNU tar, as root) keeps them. `volume-restore-check.sh` now compares owners and modes as well as checksums.
+- **A database restore isn't automatic.** A recreated namespace brings the volume back by itself, but a CNPG Cluster comes back from `initdb`. Restoring is a PR that switches to `bootstrap.recovery` and bumps `serverName` (the homelab-gitops README, "Restoring an app's database"). `scripts/forgejo-restore-check.sh` runs the whole drill and times it.
+- **Tailscale subnet routes also catch LAN traffic.** With "Use Tailscale subnets" on, the workstation reaches VLAN 50 through the router even at home, and the policy only allows 6443 and 80/443 there. SSH to the prod nodes needs subnets off (on the LAN) or the pve-03 jump host (off it). Off-LAN OpenBao root-token scripts use `OPENBAO_SSH_JUMP`.
+
+**Gates.** The fast-path gates (0.13, 1.13, and this FP-gate in place of 2.17) stay Done. From here the [work-breakdown](work-breakdown.md) convention applies again: a tier's full gate needs all of its epics, so the full Tier 2 gate (2.17) is still ahead.
+
+## Recommended order to resume
+
+1. **The off-site copy:** Garage → AWS S3 with Object Lock (1.11c/d). Garage now holds Forgejo's only backups, and they are on-premises: one fire or theft takes both copies.
+2. **RKE2 etcd snapshots to Garage (1.11a/b) and restore drills (1.11g),** once the off-site copy exists.
+3. **[HOMELAB-119](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-119):** disable the e1000e NIC offloads fleet-wide, as a maintenance procedure, one host at a time. A hang already took pve-05 off the network.
+4. **Forgejo follow-ups:** Git over SSH (its own LoadBalancer IP, a DNS record and a Tailscale policy entry), and GitHub pull mirrors of the homelab repos (Phase 4.10). OIDC waits for Keycloak in Tier 3.
+5. **Then the table below,** as its triggers fire. Full 1.5 hardening and Tier 3 come once the platform is in daily use.
+
+The owner's other project tracks its own work on homelab-prod (HOMELAB-122 to 126) and schedules it separately from this list. The backlog also holds the golden-image spike (HOMELAB-117) and the OpenBao election-time tuning (HOMELAB-70).
+
 ## Deferred
 
-Nothing here is dropped. Resume after the FP-gate in roughly this order, or earlier when the trigger fires.
+Nothing here is dropped. Resume in the order above, or earlier when a trigger fires.
 
 | Item | Trigger to pull it forward |
 |---|---|
@@ -80,6 +119,8 @@ Nothing here is dropped. Resume after the FP-gate in roughly this order, or earl
 Tier 1 and 2 epics that aren't on the path haven't been created in YouTrack. Create them from the [work breakdown](work-breakdown.md) when they're resumed.
 
 ## Resuming in a new session
+
+*(How work was picked while the fast path ran. For next steps now, see [Recommended order to resume](#recommended-order-to-resume).)*
 
 1. Read this document.
 2. Open the first epic in the table above that isn't Done, and its open children (`project: HOMELAB #Unresolved` sorted by ID, or follow the `depends on` links).
