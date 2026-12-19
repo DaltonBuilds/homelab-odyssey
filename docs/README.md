@@ -35,7 +35,7 @@ This is the entry point for the build. Work through the tiers **sequentially** �
 ## Project management
 
 - [Work breakdown](build/work-breakdown.md) — tier/phase planning and the Tier 0 backlog
-- [Fast path](build/fast-path.md) — **current order of work** to a usable homelab-prod; what's deferred and why
+- [Fast path](build/fast-path.md) — *historical (finished 2026-12-19)*: how homelab-prod became usable, what was built and deferred, and the recommended order to resume
 
 ## Archive
 
