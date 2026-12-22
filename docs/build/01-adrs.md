@@ -283,3 +283,29 @@ Use managed Tailscale's free Personal plan for restricted remote management; def
 - **Until the off-site copy exists,** backups are on-premises only, and a fire or a theft takes both copies.
 - **Reboots.** pve-07 reboots for GPU and Tier 5 work pause backups. CNPG keeps WAL on the primary until the archive is reachable again.
 - **Fast-path scope** grows by three epics, about four stories.
+
+## ADR-016 — gpu-01, a bare-metal inference server outside the Proxmox cluster (2026-12-20)
+
+**Status:** Accepted by the owner, 2026-12-20. Story [HOMELAB-134](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-134); built in homelab-infra (`inference_host`). Adds a host to the [network reference](02-network-reference.md). It does not change Tier 5's `prod-gpu-01` plan on pve-07 (ADR-011).
+
+**Context.** The self-hosted coding agents (agents-01) and the CI runners (ci-01) called a hosted API for an open-weight coding model. The owner built a dedicated GPU server to serve that model in the lab: a Supermicro H13SSL-NT with an EPYC 9124, 64 GB of ECC RAM, a 2 TB PCIe 5 NVMe, one RTX Pro 6000 Max-Q (96 GB), and a 100 GbE NIC kept for a future storage server. pve-07's RTX 5070 (12 GB) can't hold a model of this size.
+
+**Decision.**
+1. **Bare metal, not a Proxmox host or guest.** `gpu-01` runs Rocky Linux 10 at 192.168.40.105 on VLAN 40. It doesn't join `homelab-pve`, and OpenTofu doesn't manage it.
+2. **One inference service.** vLLM's OpenAI-compatible API runs in podman as a Quadlet unit with a pinned image, and gets the GPU through NVIDIA CDI. SELinux stays enforcing.
+3. **Ansible owns everything after the OS install.** The `inference_host` role installs the pinned NVIDIA driver (open kernel modules, DKMS), holds it with `dnf versionlock`, and sets up podman, the firewall and vLLM. Firmware, the OS install, the admin user and its SSH key stay manual, as for the Proxmox hosts.
+4. **No disk encryption.** The disk holds public model weights and a LAN-only API key; real data never reaches this server. An encrypted root would wait at the console for a passphrase after every reboot.
+5. **Reachable on the LAN only.** firewalld allows the API (port 8000) from agents-01, ci-01 and the workstation VLAN, and SSH from VLAN 40 and 10. Clients send an API key kept in OpenBao. The server isn't routed over Tailscale.
+
+**Rationale.**
+- **Bare metal rather than PCIe passthrough.** There is one GPU and one job. Passthrough would add a layer to debug and gain nothing. Joining the cluster would make it eight members, and membership changes are maintenance procedures here.
+- **Not Kubernetes yet.** GPU Operator under RKE2's CIS profile with SELinux on new Blackwell drivers is the riskiest stack in the plan (appendix item 16). A plain unit gets the model serving now, and joining a cluster stays possible later.
+- **Driver installed by the role but never upgraded by it.** A rebuild is the OS install plus one play and one reboot. A loaded driver other than the pinned one fails the play: upgrading is a maintenance step, as for the hypervisors.
+
+**Consequences.**
+- **A new OS family.** The fleet's other hosts run Ubuntu, Debian or Proxmox with apt and ufw. `gpu-01` uses dnf, firewalld and SELinux, so its role shares nothing with `vm_baseline`.
+- **Kernel updates.** DKMS rebuilds the driver for each new kernel, and the headers must match the running kernel. `kernel-devel-matched` pulled in a newer kernel-core without its modules on the first bring-up, so the role installs `kernel-devel` for the running kernel instead.
+- **A single point of failure.** If gpu-01 is down, the agents fall back to the hosted API by switching their model setting.
+- **Unattended recovery.** The box comes back after a power cut without anyone at the console. A restart loses in-flight requests and takes a few minutes to load the model again.
+- **Memory.** 64 GB of RAM is less than the model's ~75 GB of weights. Serving only needs the GPU, but loading reads the weights through the page cache, so more RAM would make cold starts easier.
+- **The 100 GbE NIC** stays uncabled until the storage server exists.
