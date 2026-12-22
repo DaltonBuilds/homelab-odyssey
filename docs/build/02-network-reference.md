@@ -58,6 +58,7 @@
 | vault-03 (Vault)       | 192.168.40.22   | 40   | Vault HA node 3                         | VM on **pve-03** *(2026-10-28: was pve-02)* |
 | nfs-01             | 192.168.40.51   | 40   | NFS + ZFS persistent storage            | VM on pve-01    |
 | garage-01              | 192.168.40.53   | 40   | S3-compatible object storage            | LXC on **pve-07** *(ADR-015: was pve-01)* |
+| gpu-01                 | 192.168.40.105  | 40   | Inference server: vLLM on one RTX Pro 6000 *(ADR-016)* | Physical (Rocky Linux, not in homelab-pve) |
 | ts-router-01           | 192.168.40.13   | 40   | Tailscale subnet router for PVE management (guest 110) *(HOMELAB-37)* | LXC on **pve-03** |
 | mgmt-01 (mgmt CP)       | 192.168.40.60   | 40   | homelab-mgmt control plane                | VM on pve-01    |
 | mgmt-02 (mgmt CP)    | 192.168.40.61   | 40   | homelab-mgmt control plane                | VM on **pve-07** *(v5.4: was pve-01)* |
