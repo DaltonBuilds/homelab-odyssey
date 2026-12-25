@@ -23,12 +23,12 @@
 
 - **1.1** — Terraform refactor: Vault-authenticated provider chain
 - **1.2** — Ansible refactor: Vault lookups replace `ansible-vault`
-- **1.3** — VM provisioning via Terraform (all workload + mgmt VMs, **including all four homelab-prod nodes** — v5.2 — **plus `prod-gpu-01` on pve-07** — v5.4)
+- **1.3** — VM provisioning via Terraform (all workload + mgmt VMs, **including all four homelab-prod nodes** — v5.2)
 - **1.4** — *Removed (v5.2).* Formerly baremetal preparation for the 3 prod nodes; now that they are Proxmox VMs, they are provisioned in 1.3 and configured by the same Ansible/hardening path as every other host. Section retained as a stub for traceability.
 - **1.5** — OS hardening playbook (CIS-adjacent baseline, all hosts)
 - **1.6** — Vault SSH OTP enrollment (`vault-ssh-helper` everywhere)
 - **1.7** — Storage tier: NFS+ZFS VM, Garage S3 LXC
-- **1.8** — RKE2 installation: homelab-prod (prod, 4 nodes; `prod-gpu-01` provisioned but joined in Tier 5 — v5.4)
+- **1.8** — RKE2 installation: homelab-prod (prod, 4 nodes)
 - **1.9** — RKE2 installation: homelab-dev (dev/staging, 3 nodes, all VMs)
 - **1.10** — Talos installation: homelab-mgmt (3 nodes HA, all VMs)
 - **1.11** — Etcd **+ OpenBao** snapshot off-host replication (Garage + AWS S3 with Object Lock) *(v5.1: OpenBao Raft snapshots added)*
@@ -313,7 +313,7 @@ bao kv put secret/ansible/github-deploy-key \
 
 ### Phase 1.3: VM Provisioning via Terraform
 
-**Goal:** All Tier 1 VMs (storage, homelab-mgmt, homelab-dev workers, and **all four homelab-prod nodes** — v5.2 — **plus `prod-gpu-01` on pve-07, provisioned here but joined in Tier 5** — v5.4) created via Terraform with cloud-init bootstrap. Reproducible, version-controlled, Vault-authenticated.
+**Goal:** All Tier 1 VMs (storage, homelab-mgmt, homelab-dev workers, and **all four homelab-prod nodes** — v5.2) created via Terraform with cloud-init bootstrap. Reproducible, version-controlled, Vault-authenticated.
 
 #### 1.3a — Reusable VM module (`modules/proxmox-vm`)
 
@@ -398,10 +398,6 @@ locals {
     prod-w-01   = { node = "pve-05", ip = "192.168.50.31", role = "worker",        cpu = 4, mem = 14336, disk = 200 }
     prod-w-02   = { node = "pve-06", ip = "192.168.50.32", role = "worker",        cpu = 4, mem = 14336, disk = 200 }
     prod-w-03   = { node = "pve-01", ip = "192.168.50.33", role = "worker",        cpu = 4, mem = 8192,  disk = 80  }  # shares the busy 64GB pve-01
-    # v5.4 (ADR-011) — GPU worker on the tower. Provisioned here; the GPU is not
-    # attached and the node is not joined to the cluster until Tier 5. Tainted on
-    # join so nothing schedules here by accident.
-    prod-gpu-01 = { node = "pve-07", ip = "192.168.50.34", role = "worker",        cpu = 8, mem = 32768, disk = 250 }
   }
 }
 
@@ -432,23 +428,6 @@ module "homelab_prod_node" {
 ```
 
 > **One VM per M920q — why not pack more?** Keeping a single prod node per physical box preserves the failure boundary the bare-metal layout had (one hardware failure = one lost K8s node, which the cluster tolerates) while gaining reproducibility, snapshots, and noVNC console. Bin-packing multiple prod nodes onto one M920q would reintroduce a correlated-failure domain — don't.
-
-> **`prod-gpu-01` sizing and staging *(v5.4 — ADR-011)*.** It gets 8 vCPU / 32GB / **250GB**. The 250GB disk remains the starting allocation after verifying the tower has two 2TB WD_BLACK SN850X drives in a ~1.8TiB mirror (2026-09-13, ADR-011). Keep model weights on Garage/NFS with a bounded local cache. Leave the additional pool space uncommitted; expand this VM only when actual model/image usage warrants it, preserving free space and the other workloads' budgets. Two staging rules:
->
-> 1. **The GPU is not attached at this phase.** Provision the VM here with the rest of the fleet, but add the `hostpci0` passthrough entry and join the node to the cluster in Tier 5. Roles 1–2 of pve-07 (`mgmt-02`, build host) do not need the GPU and should not wait on it.
-> 2. **Taint on join** so the general workload pool never lands here:
->
-> ```yaml
-> # RKE2 config on prod-gpu-01
-> node-taint:
->   - "nvidia.com/gpu=true:NoSchedule"
-> node-label:
->   - "topology.kubernetes.io/zone=homelab-prod-gpu"
->   - "node.homelab.internal/pool=gpu"
->   - "nvidia.com/gpu.present=true"
-> ```
->
-> Tier 5 workloads then opt in with a matching `toleration` plus `nodeSelector`. This is the "node pool by resource type" pattern — with the caveat from ADR-011 that the pool has exactly one member, and in-cluster GPU sharing is device-plugin time-slicing with no memory or fault isolation.
 
 #### 1.3c — Environment: homelab-dev (all three VMs on pve-02)
 
@@ -1382,7 +1361,7 @@ kubectx homelab-mgmt   # context for observability + identity
 
 #### Clusters
 
-- [ ] **homelab-prod** (prod): 4 nodes Ready, Cilium healthy, kube-proxy replacement = Strict, WireGuard encryption on, BGP CP enabled, audit log writing, etcd secrets encryption verified. *(v5.4: `prod-gpu-01` is provisioned as a VM but deliberately **not** joined until Tier 5 — so 4 Ready is correct here, becoming 5 at the Tier 5 gate. See ADR-011.)*
+- [ ] **homelab-prod** (prod): 4 nodes Ready, Cilium healthy, kube-proxy replacement = Strict, WireGuard encryption on, BGP CP enabled, audit log writing, etcd secrets encryption verified.
 - [ ] **homelab-dev** (dev/staging): 3 nodes Ready, same Cilium and audit features active
 - [ ] **Mgmt-plane**: 3 nodes Ready (HA), etcd quorum tested by stopping 1 node and confirming continued operation, all 3 nodes back online after restart
 - [ ] **Quorum spread verified** *(v5.4)*: `mgmt-01`/`mgmt-02`/`mgmt-03` are on pve-01/pve-07/pve-02 and `vault-01`/`vault-02`/`vault-03` are on pve-01/pve-02/pve-03 — no hypervisor hosts two nodes of either quorum. Confirm in the Proxmox UI, not just in the OpenTofu plan

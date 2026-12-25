@@ -47,7 +47,7 @@ This document translates the build docs into planned work items. Tracking uses Y
 
 - Story: Implement a version-aware, idempotent Ansible PVE baseline with seven-host inventory, repository/SSH/time/DNS/notification configuration, reviewed access rules and pve-07 settings. Acceptance: syntax/check review, successful canary convergence and repeat run without unintended changes; bootstrap independent of OpenBao/VyOS.
 - Spike (two hours): Select the Tailscale entry-point placement against actual hardware, power, capacity and the full Flex switch. Acceptance: recorded device or VM/host fallback, validated network/resource plan, failure dependencies and local recovery path.
-- Story: Adopt surviving hosts and rebuilt pve-01 into the baseline. Acceptance: one-host-at-a-time rollout, seven verified members, healthy quorum, no HA-managed guests, retained storage/GPU/VLAN configuration and repeat convergence. Reuse HOMELAB-20 for hardware recovery; full rollout depends on it and the baseline story.
+- Story: Adopt surviving hosts and rebuilt pve-01 into the baseline. Acceptance: one-host-at-a-time rollout, seven verified members, healthy quorum, no HA-managed guests, retained storage/VLAN configuration and repeat convergence. Reuse HOMELAB-20 for hardware recovery; full rollout depends on it and the baseline story.
 - Story: Deploy restricted managed Tailscale Personal access and prove recovery. Acceptance: versioned policy and router config, only administrator access to seven PVE /32 addresses on 8006/22, external UI/console/SSH tests, denied unauthorized access, reboot/revocation tests and local access with router stopped. Depends on placement and fleet baseline; Headscale deferred.
 
 Tracker mapping: baseline [HOMELAB-36](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-36), placement [HOMELAB-37](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-37), fleet adoption [HOMELAB-38](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-38), remote verification [HOMELAB-39](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-39). All are children of [HOMELAB-3](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-3). Live statuses remain in YouTrack.
@@ -62,14 +62,12 @@ Tracker mapping: baseline [HOMELAB-36](https://daltonbuilds.youtrack.cloud/issue
 - Story: Upload Ubuntu 24.04 cloud image + VyOS/Talos ISOs to the relevant pools.
 - Story (verify): all seven web UIs reachable; all seven members visible from one UI; quorum healthy; no HA-managed guests.
 
-**Epic [0.1b] pve-07 — tower onboarding** — `proxmox`, `gpu` *(v5.4, ADR-011)*
-- Story: Pre-install hardware checks — matching NVMe models/capacity; both M.2 slots at full lanes with the 5070 populated; IOMMU/AMD-Vi + SVM enabled in UEFI; note NIC link speed. *(No data rescue needed — confirmed at planning time.)*
+**Epic [0.1b] pve-07 — tower onboarding** — `proxmox` *(v5.4, ADR-011)*
+- Story: Pre-install hardware checks — matching NVMe models/capacity; both M.2 slots at full lanes; SVM enabled in UEFI; note NIC link speed. *(No data rescue needed — confirmed at planning time.)*
 - Story: Install Proxmox VE with **ZFS RAID1 mirror** across both 2TB WD_BLACK SN850X NVMe (~1.8TiB usable); IP `192.168.40.66`; hostname `pve-07`. Verified 2026-09-13: matching SN850X 2000GB drives and ONLINE mirror with zero errors. Retain planned VM sizes and leave extra capacity uncommitted (ADR-011).
 - Story: Cap `zfs_arc_max` (~10GB) via `/etc/modprobe.d/zfs.conf` + `update-initramfs -u`; reboot. **The one step easiest to forget and most annoying to diagnose.**
 - Story: `vmbr0` trunk VLANs 40 + 50; upload Ubuntu cloud image **and** Talos `metal-amd64.iso`.
-- Story: GPU passthrough prep — inspect firmware IOMMU, bootloader and PCI groups using the [preflight](pve-07-gpu-passthrough.md); bind the GPU functions to `vfio-pci` and prevent host NVIDIA drivers from claiming them. **Do not install NVIDIA drivers on the host.**
-- Story (verify): `zpool status` healthy 2-way mirror; `arc_summary` shows the cap; `lspci -nnk` shows `vfio-pci` on the GPU.
-- Note: the GPU is *prepared* here and *consumed* in Tier 5. Do not block Tier 0 on it.
+- Story (verify): `zpool status` healthy 2-way mirror; `arc_summary` shows the cap.
 
 **Epic [0.2] Switch / VLAN configuration** — `network`
 - Story: Trunk VLANs 10/40/50/60 (+70 to ephemeral hosts) to every hypervisor uplink + workstation, **on both UniFi switches**.
@@ -183,7 +181,7 @@ Time-boxed `Spike` items — schedule opportunistically, not gated:
 - [Spike] OpenBao namespaces exploration
 - [Spike] OpenTofu state encryption
 - [Spike] Nix reproducible CI toolchain on ARC *(deferred by design)*
-- [Spike] vLLM serving runtime for KServe *(Tier 5-adjacent)* — **now has real hardware** (`prod-gpu-01`, RTX 5070 12GB on pve-07); scope it to quantized 7B–14B serving, and keep the `g5.xlarge` burst path for anything larger.
+- [Spike] vLLM serving runtime for KServe *(Tier 5-adjacent)*
 - [Spike] **NAS / storage-tier relocation** — `storage`. Conditional. With the quorum concentration resolved in v5.4, the unreplicated `nfs-01` + `garage-01` on pve-01 is the **largest remaining single-host blast radius**. Deferred candidates: (a) evaluate a Garage replica on pve-07 after measuring object-storage needs and replication requirements; (b) evaluate NFS relocation separately. The verified ~1.8TiB mirror does not trigger either change now. Gate the full relocation on the Tier 1 DR runbooks having been exercised once.
 - [Spike] Papermill parameterized notebooks *(Tier 5-adjacent)*
 - [Spike] Backstage developer portal
