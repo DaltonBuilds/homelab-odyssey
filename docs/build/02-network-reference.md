@@ -48,7 +48,7 @@
 | pve-04 (M920q)      | 192.168.40.59   | 40   | Hypervisor 4 — hosts prod-cp-01 *(v5.2)* | Physical        |
 | pve-05 (M920q)      | 192.168.40.64   | 40   | Hypervisor 5 — hosts prod-w-01 *(v5.2)*  | Physical        |
 | pve-06 (M920q)      | 192.168.40.65   | 40   | Hypervisor 6 — hosts prod-w-02 *(v5.2)*  | Physical        |
-| pve-07 (Tower)      | 192.168.40.66   | 40   | Hypervisor 7 — GPU + build + mgmt-02 *(v5.4)* | Physical   |
+| pve-07 (Tower)      | 192.168.40.66   | 40   | Hypervisor 7 — build + mgmt-02 *(v5.4)* | Physical   |
 | bgp-01 (VyOS)           | 192.168.40.10   | 40   | BGP router, VRRP master                 | VM on pve-01    |
 | bgp-02 (VyOS)           | 192.168.40.11   | 40   | BGP router, VRRP backup                 | VM on pve-02    |
 | UniFi gateway | 192.168.40.1 | 40 | Confirmed Proxmox/platform gateway; DNS if enabled | UniFi |
@@ -68,7 +68,6 @@
 | prod-w-01 (homelab-prod)   | 192.168.50.31   | 50   | homelab-prod worker 1                     | VM on pve-05    |
 | prod-w-02 (homelab-prod)   | 192.168.50.32   | 50   | homelab-prod worker 2                     | VM on pve-06    |
 | prod-w-03 (homelab-prod)     | 192.168.50.33   | 50   | homelab-prod worker 3                     | VM on pve-01    |
-| prod-gpu-01 (homelab-prod) | 192.168.50.34   | 50   | homelab-prod GPU worker (tainted, RTX 5070 passthrough) *(v5.4)* | VM on pve-07 |
 | dev-cp-01 (homelab-dev)        | 192.168.60.30   | 60   | homelab-dev control plane                     | VM on pve-02    |
 | dev-w-01 (homelab-dev)          | 192.168.60.31   | 60   | homelab-dev worker 1                          | VM on pve-02    |
 | dev-w-02 (homelab-dev)          | 192.168.60.32   | 60   | homelab-dev worker 2                          | VM on pve-02    |
@@ -90,10 +89,10 @@
 > | --- | --- | --- | --- |
 > | pve-01 | 2 of 3 — **quorum holds** | 2 of 3 — **quorum holds** | nfs-01 + bgp-01 + prod-w-03 down (storage outage; VRRP fails over to bgp-02; backups on garage-01 survive on pve-07, ADR-015) |
 > | pve-03 | 2 of 3 — **quorum holds** | unaffected | Tailscale remote management down (ts-router-01); manage from the LAN or console |
-> | pve-07 | unaffected | 2 of 3 — **quorum holds** | prod-gpu-01 + build host down (no platform impact) |
+> | pve-07 | unaffected | 2 of 3 — **quorum holds** | build host down (no platform impact) |
 > | pve-02 | 2 of 3 — **quorum holds** | 2 of 3 — **quorum holds** | homelab-dev entirely down; bgp-02 down |
 >
-> **What remains accepted, deliberately.** Storage is still a single point of failure: nfs-01 and garage-01 both live on pve-01 and neither is replicated, so a pve-01 loss is a storage outage even though both quorums survive it. This is fine for a lab — the Phase 1.11 snapshot DR covers the data — but it is now the *largest* remaining single-host blast radius, and pve-07's mirror is the obvious future home for a Garage replica or a relocated nfs-01 (ADR-011 role 4). The mirror is now verified as **2×2TB WD_BLACK SN850X, ~1.8TiB usable** (2026-09-13). Existing VM sizes and placements remain unchanged. Additional headroom makes a future Garage replica more practical, but evaluate it after measuring real object-storage needs; NFS relocation and a NAS remain deferred decisions. *(2026-12-14, ADR-015: garage-01 itself now runs on pve-07, so a pve-01 loss no longer takes the backups with the data.)*
+> **What remains accepted, deliberately.** Storage is still a single point of failure: nfs-01 and garage-01 both live on pve-01 and neither is replicated, so a pve-01 loss is a storage outage even though both quorums survive it. This is fine for a lab — the Phase 1.11 snapshot DR covers the data — but it is now the *largest* remaining single-host blast radius, and pve-07's mirror is the obvious future home for a Garage replica or a relocated nfs-01 (ADR-011 role 3). The mirror is now verified as **2×2TB WD_BLACK SN850X, ~1.8TiB usable** (2026-09-13). Existing VM sizes and placements remain unchanged. Additional headroom makes a future Garage replica more practical, but evaluate it after measuring real object-storage needs; NFS relocation and a NAS remain deferred decisions. *(2026-12-14, ADR-015: garage-01 itself now runs on pve-07, so a pve-01 loss no longer takes the backups with the data.)*
 
 ### LoadBalancer pools (BGP-advertised)
 

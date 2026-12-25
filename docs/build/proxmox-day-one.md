@@ -4,7 +4,7 @@ Accepted inventory and clustering decision: [ADR-012](01-adrs.md#adr-012--seven-
 
 **Post-install direction (2026-10-03, ADR-013):** use the [Ansible baseline and restricted managed Tailscale plan](proxmox-baseline.md). The manual checks below define expected results and recovery fallbacks. Existing hosts are adopted in place; pve-01 follows its recovery checklist and joins the existing cluster. Keep the subscription reminder. Initial installation remains manual; the baseline and remote access are planned work until verified.
 
-**Build status (owner-provided verification, 2026-09-13):** all seven hosts are installed. `pvecm status` confirms seven expected members/votes, quorum four, and `Quorate: Yes`; IPs match the inventory. On pve-07, two WD_BLACK SN850X 2000GB drives form an ONLINE `mirror-0` with zero read/write/checksum errors and no known data errors; `df -h` reports ~1.8TiB available on the fresh pool. Keep the current VM sizes (ADR-011). Owner update 2026-09-27: all seven hosts were installed and clustered, VLAN tests passed, and pve-07 onboarding is complete except GPU passthrough. These are historical confirmations. pve-01's 1TB SATA drive later failed; it was reinstalled on a 2TB NVMe and rejoined the cluster on 2026-10-10 ([HOMELAB-20](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-20), [recovery checklist](pve-01-recovery.md)).
+**Build status (owner-provided verification, 2026-09-13):** all seven hosts are installed. `pvecm status` confirms seven expected members/votes, quorum four, and `Quorate: Yes`; IPs match the inventory. On pve-07, two WD_BLACK SN850X 2000GB drives form an ONLINE `mirror-0` with zero read/write/checksum errors and no known data errors; `df -h` reports ~1.8TiB available on the fresh pool. Keep the current VM sizes (ADR-011). Owner update 2026-09-27: all seven hosts were installed and clustered, VLAN tests passed, and pve-07 onboarding is complete. These are historical confirmations. pve-01's 1TB SATA drive later failed; it was reinstalled on a 2TB NVMe and rejoined the cluster on 2026-10-10 ([HOMELAB-20](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-20), [recovery checklist](pve-01-recovery.md)).
 
 ## 1. Confirm labels and addresses
 
@@ -16,7 +16,7 @@ Accepted inventory and clustering decision: [ADR-012](01-adrs.md#adr-012--seven-
 | pve-04 | M920q #1, 16GB | 192.168.40.59/24 | 512GB, ext4 |
 | pve-05 | M920q #2, 16GB | 192.168.40.64/24 | 512GB, ext4 |
 | pve-06 | M920q #3, 16GB | 192.168.40.65/24 | 512GB, ext4 |
-| pve-07 | Ryzen tower, 64GB, RTX 5070 | 192.168.40.66/24 | Both 2TB WD_BLACK SN850X NVMe, ZFS RAID1 |
+| pve-07 | Ryzen tower, 64GB | 192.168.40.66/24 | Both 2TB WD_BLACK SN850X NVMe, ZFS RAID1 |
 
 The tower is pve-07, the seventh machine. All names pve-01 through pve-07 are in use; addresses .56/.57 remain unused. Record MAC addresses, disk identities, Flex switch host ports, and the two office wall-jack paths. Save passwords outside Git.
 
@@ -50,7 +50,7 @@ Native VLAN 40 means the host sends management traffic untagged. The management 
 - [ ] Verify browser shell and SSH. Under System → Network, confirm vmbr0 uses the connected physical NIC, carries the host IP/default gateway, and is VLAN aware. Keep console access during changes.
 - [ ] Configure appropriate package repositories in the UI: enterprise with subscription, otherwise disable subscription-only entries and enable No-Subscription. Disable unused subscription-only Ceph entries. Run apt update and apt dist-upgrade, review the transaction, then reboot. Bring every member to the same Proxmox version before joining.
 - [ ] Check hostname -f, ip -br address, ip route, timedatectl, and pveversion -v. Confirm DNS resolution and synchronized clocks. Verify UI and SSH access after reboot before repeating on the next machine.
-- [ ] On pve-07 verify zpool status shows an ONLINE two-disk mirror. Apply the documented ARC limit and verify it after reboot. GPU binding/passthrough can wait until remote access works; it is not part of this day's acceptance gate.
+- [ ] On pve-07 verify zpool status shows an ONLINE two-disk mirror. Apply the documented ARC limit and verify it after reboot.
 
 ### Optional post-install helper
 
@@ -97,7 +97,7 @@ If a new host is unreachable, run `ip -br address` at its local console. A DOWN 
 - [ ] Allocate VM/CT IDs uniquely across the entire cluster. Keep planned workload placement; configure no HA resources and no Ceph for this milestone. Joining hosts does not enable automatic guest failover.
 - [ ] On completion, pvecm status must show Nodes: 7, Expected votes: 7, Quorum: 4, Quorate: Yes. Confirm all seven members appear through pve-01's UI and another member's UI.
 
-Seven equal-vote members need four communicating votes. Loss of quorum restricts management and makes configuration read-only; existing non-HA guests generally continue running. Never use forced expected-vote changes as a normal workaround. Perform maintenance one host at a time. Mixed Intel/AMD hosts can share management, but do not assume live migration across vendors or with GPU passthrough.
+Seven equal-vote members need four communicating votes. Loss of quorum restricts management and makes configuration read-only; existing non-HA guests generally continue running. Never use forced expected-vote changes as a normal workaround. Perform maintenance one host at a time. Mixed Intel/AMD hosts can share management, but do not assume live migration across vendors.
 
 ## 5. Day-one acceptance
 
@@ -107,6 +107,6 @@ Seven equal-vote members need four communicating votes. Loss of quorum restricts
 - [ ] Record switch ports, MACs, hostnames, IPs, and versions; save bookmarks and credentials securely.
 - [ ] Before production guest use, test VLAN 50 on pve-01 and pve-07 and VLAN 60 on pve-02 using disposable guests with unique IDs. Test VLAN 70 when first configured. Management reachability alone does not prove guest VLAN paths.
 
-Continue with Tier 0's guest-network tests, images, VyOS, OpenBao, and GPU preparation. Those are separate from this day-one completion gate.
+Continue with Tier 0's guest-network tests, images, VyOS, and OpenBao. Those are separate from this day-one completion gate.
 
 Sources: [Proxmox installation](https://github.com/proxmox/pve-docs/blob/master/pve-installation.adoc), [cluster manager](https://github.com/proxmox/pve-docs/blob/master/pvecm.adoc), [network configuration](https://github.com/proxmox/pve-docs/blob/master/pve-network.adoc), [UniFi port VLAN assignment](https://help.ui.com/hc/en-us/articles/26136855808919-Switch-Port-VLAN-Assignment-Trunk-Access-Ports).

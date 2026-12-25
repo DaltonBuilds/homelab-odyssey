@@ -136,36 +136,34 @@ The evaluation was run twice, deliberately: once against **Mission 1** (defense 
 
 ### ADR-011 — The workstation tower is reassigned to the fleet as `pve-07`; the MacBook Pro becomes the sole workstation *(v5.4)*
 
-**Context.** The seventh physical machine existed outside the inventory this whole time: a tower (ASRock AM5 board, **Ryzen 9 7900X** 12c/24t, **64GB** RAM, **2× 2TB WD_BLACK SN850X NVMe**, **GeForce RTX 5070** 12GB) historically treated as the home-office daily-driver workstation. It has run an untouched Fedora install for months — all v5 design work happened on the MacBook Pro (M2 Max).
+**Amendment (2026-12-25): pve-07 is CPU-only.** The tower's RTX 5070 was sold, so the GPU worker role is withdrawn, and GPU text is removed from this ADR.
 
-Three separate problems were pointing at it, and none of them had a good answer inside the eight-host inventory:
+**Context.** The seventh physical machine existed outside the inventory this whole time: a tower (ASRock AM5 board, **Ryzen 9 7900X** 12c/24t, **64GB** RAM, **2× 2TB WD_BLACK SN850X NVMe**) historically treated as the home-office daily-driver workstation. It has run an untouched Fedora install for months — all v5 design work happened on the MacBook Pro (M2 Max).
+
+Two separate problems were pointing at it, and neither of them had a good answer inside the eight-host inventory:
 
 1. **The build assumes exactly one workstation, and a second one violates a Tier 1 gate.** `pass` holds every kubeconfig and the Vault AppRole `secret_id`; the homelab root CA is installed to *the* workstation trust store (Phase 1.1); one cloud-init SSH public key is enrolled fleet-wide (Phase 1.3); `roles/kubeconfig-collector` copies kubeconfigs to *the* workstation (Phase 1.12); Vault SSH OTP is requested from there (Phase 1.6). Running two would mean two CA trust stores, two enrolled keypairs, two `pass` checkouts to keep in sync, and a second copy of the GPG private key — doubling the credential surface of a deliberately zero-trust design, and directly contradicting the Tier 1 gate item *"No long-lived credentials on workstation outside of `pass`."* There is also lived evidence: during the previous k3s-era lab, working across a Fedora tower and a laptop produced repeated unpushed-work drift, and the resolution then was the same as the resolution now — consolidate on the laptop.
-2. **No GPU exists anywhere in the fleet.** Tier 5 MLOps, KServe, and the vLLM spike in [Future Upgrades](future-upgrades.md) all assume GPU capacity, and that document's answer was *"pair with GPU-bearing nodes (homelab-prod node added later, or AWS burst cluster with `g5.xlarge`)"* — i.e. the plan's answer to its own ML tier was to rent it later.
-3. **The whole fleet is amd64 and the workstation is arm64.** `zarf package create`, container builds, and any Iron Bank / STIG artifact prep are cross-architecture from an M2 Max, which means emulated `buildx` — slow, and occasionally subtly wrong. Phase 4.6 (ARC runners) is the correct answer, but the largest available runner host was a 16GB M920q.
+2. **The whole fleet is amd64 and the workstation is arm64.** `zarf package create`, container builds, and any Iron Bank / STIG artifact prep are cross-architecture from an M2 Max, which means emulated `buildx` — slow, and occasionally subtly wrong. Phase 4.6 (ARC runners) is the correct answer, but the largest available runner host was a 16GB M920q.
 
-**Decision.** **The tower joins the fleet as `pve-07` and the MacBook Pro becomes the sole workstation.** No Fedora workstation VM is retained — the clean break is deliberate. `pve-07` takes four roles, sequenced rather than stood up at once:
+**Decision.** **The tower joins the fleet as `pve-07` and the MacBook Pro becomes the sole workstation.** No Fedora workstation VM is retained — the clean break is deliberate. `pve-07` takes three roles, sequenced rather than stood up at once:
 
 | Priority | Role | Introduced |
 | --- | --- | --- |
 | 1 | **Quorum redistribution** — hosts `mgmt-02`, paired with `vault-02` → `pve-03` | Tier 1 (decided now) |
 | 2 | **amd64 build host** — ARC runners, `zarf package create`, image builds | Tier 2 / Tier 4 |
-| 3 | **GPU worker** — `prod-gpu-01`, joined to homelab-prod, tainted and labeled as a resource-type node pool | Tier 5 |
-| 4 | **Storage SPOF mitigation** — Garage replica or a future home for `nfs-01` | Opportunistic |
+| 3 | **Storage SPOF mitigation** — Garage replica or a future home for `nfs-01` | Opportunistic |
 
 Storage on `pve-07` is a **ZFS mirror** across both 2TB WD_BLACK SN850X drives (**~1.8TiB usable**), which makes it the **first ZFS-root Proxmox host in the fleet** — every other host is ext4-on-single-disk per ADR-008.
 
 **Rationale.**
 
-*1. Reason (1) alone decides it.* Even with no GPU and no ML tier, collapsing to one workstation is the right call, because the alternative is a documented gate violation for the sake of a machine that hadn't been logged into in months. The GPU is a bonus on top of a decision that was already correct.
+*1. Reason (1) alone decides it.* Collapsing to one workstation is the right call, because the alternative is a documented gate violation for the sake of a machine that hadn't been logged into in months.
 
-*2. It converts a rented dependency into an owned one.* Role 3 deletes the `g5.xlarge` line item from the critical path and gives Tier 5 a real node pool by resource type — taint the node, `tolerations`/`nodeSelector` on ML workloads, and the `mlops-*` namespaces schedule there naturally. Joining it to homelab-prod rather than standing up a fourth cluster is the low-friction choice: Harbor and Tier 5 already live there.
+*2. It closes the worst-documented weakness in the design, twice.* The failure-domain warning in [Network Reference](02-network-reference.md) flags `pve-01` hosting two of three Vault nodes *and* two of three mgmt nodes, plus `nfs-01`, `garage-01`, `bgp-01`, and `prod-w-03` — and separately flags unreplicated storage as a SPOF to "accept deliberately." `pve-07` is the best redistribution target in the fleet (64GB, modern CPU, mirrored NVMe). Splitting the two quorum nodes across *two different* new hosts — `vault-02` → `pve-03`, `mgmt-02` → `pve-07` — is strictly better than the doc's Option 1, which put both on `pve-03` and merely moved the correlated-failure problem.
 
-*3. It closes the worst-documented weakness in the design, twice.* The failure-domain warning in [Network Reference](02-network-reference.md) flags `pve-01` hosting two of three Vault nodes *and* two of three mgmt nodes, plus `nfs-01`, `garage-01`, `bgp-01`, and `prod-w-03` — and separately flags unreplicated storage as a SPOF to "accept deliberately." `pve-07` is the best redistribution target in the fleet (64GB, modern CPU, mirrored NVMe). Splitting the two quorum nodes across *two different* new hosts — `vault-02` → `pve-03`, `mgmt-02` → `pve-07` — is strictly better than the doc's Option 1, which put both on `pve-03` and merely moved the correlated-failure problem.
+*3. It scores on both missions, which per [Purpose & Mandate](00-overview.md#purpose--mandate-v53) is the strongest available signal.* Mission 1 gets a native amd64 build/CI host and real headroom for STIG/FIPS break-rebuild loops. Mission 2 gets a decade of compute headroom. Neither mission has to concede anything.
 
-*4. It scores on both missions, which per [Purpose & Mandate](00-overview.md#purpose--mandate-v53) is the strongest available signal.* Mission 1 gets a native amd64 build/CI host and real headroom for STIG/FIPS break-rebuild loops. Mission 2 gets local GPU for the dojo and a decade of compute headroom. Neither mission has to concede anything.
-
-*5. ZFS mirror over stripe or split, despite the capacity cost.* The mirror is not buying bulk capacity — it is buying VM-disk resilience and a fast local snapshot surface on the one box that will host a quorum node *and* absorb risky GPU-driver and STIG changes. A degraded mirror keeps running and the stick gets replaced at leisure; a dead stripe is a rebuild. The capacity argument was also checked against the future-NAS question and **survives it**: a NAS absorbs bulk cold data (model archives, datasets, Velero targets, Garage objects, NFS-backed PVCs) but cannot serve VM boot disks, `mgmt-02`'s etcd WAL, or CNPG at NVMe latency. A NAS therefore *removes* the capacity pressure against mirroring rather than adding to it.
+*4. ZFS mirror over stripe or split, despite the capacity cost.* The mirror is not buying bulk capacity — it is buying VM-disk resilience and a fast local snapshot surface on the one box that will host a quorum node *and* absorb risky STIG changes. A degraded mirror keeps running and the stick gets replaced at leisure; a dead stripe is a rebuild. The capacity argument was also checked against the future-NAS question and **survives it**: a NAS absorbs bulk cold data (model archives, datasets, Velero targets, Garage objects, NFS-backed PVCs) but cannot serve VM boot disks, `mgmt-02`'s etcd WAL, or CNPG at NVMe latency. A NAS therefore *removes* the capacity pressure against mirroring rather than adding to it.
 
 **Verified capacity and allocation decision (2026-09-13).** The owner’s `lsblk` output identifies two matching **WD_BLACK SN850X 2000GB** drives. `zpool status rpool` shows both under `mirror-0`, all ONLINE, zero READ/WRITE/CKSUM errors, and no known data errors. `df -h` reports approximately **1.8TiB** available on the fresh pool. Earlier 1TB-per-drive estimates were incorrect; repeated dataset capacities in `df` share the same pool and must not be added.
 
@@ -174,30 +172,24 @@ Storage on `pve-07` is a **ZFS mirror** across both 2TB WD_BLACK SN850X drives (
 | Proxmox host files and operating headroom | ~50GiB allowance (not a separate partition or confirmed swap allocation) |
 | `mgmt-02` (Talos node, `disk = 60`) | 60GiB |
 | amd64 build VM | 200GiB |
-| `prod-gpu-01` | 250GiB |
-| **Total planned allowance** | **~560GiB** |
-| **Uncommitted pool headroom** | **roughly 1.2–1.3TiB before future snapshots, other data, and free-space reserve** |
+| **Total planned allowance** | **~310GiB** |
+| **Uncommitted pool headroom** | **roughly 1.4–1.5TiB before future snapshots, other data, and free-space reserve** |
 
-Retain VM sizes and physical placements. The additional capacity remains available for snapshots, build/image caches, temporary workloads, and measured growth; it is not a new storage allocation. Keep the model cache bounded within the GPU VM's 250GiB disk. The 64GB RAM budget is unchanged. Review actual usage after the first builds and model downloads before expanding disks. Revisit a Garage replica after measuring object-storage needs and designing replication and recovery; do not deploy it or relocate NFS solely because space is available. Maintain pool free space, and do not count replication as a replacement for backups.
+Retain VM sizes and physical placements. The additional capacity remains available for snapshots, build/image caches, temporary workloads, and measured growth; it is not a new storage allocation. The 64GB RAM budget is unchanged. Review actual usage after the first builds before expanding disks. Revisit a Garage replica after measuring object-storage needs and designing replication and recovery; do not deploy it or relocate NFS solely because space is available. Maintain pool free space, and do not count replication as a replacement for backups.
 
 **Consequences.**
 
-- **Tower added to the fleet (count corrected to seven in ADR-012).** `pve-07` at `192.168.40.66` on VLAN 40, trunking VLANs 40 and 50 (it hosts a prod-tier VM). Phase 0.1 gains a `pve-07` subsection; Phase 0.2's port/trunk list, the Tier 0 purpose statement, and verification include the tower.
+- **Tower added to the fleet (count corrected to seven in ADR-012).** `pve-07` at `192.168.40.66` on VLAN 40, trunking VLANs 40 and 50. Phase 0.1 gains a `pve-07` subsection; Phase 0.2's port/trunk list, the Tier 0 purpose statement, and verification include the tower.
 - **The quorum layout is now decided, not deferred.** `vault-02` → `pve-03` and `mgmt-02` → `pve-07`. The Location cells in the IP allocation table are updated, and the failure-domain warning is rewritten from "needs your decision" to a resolved note. The Phase 1.3d "HA topology choice" note is replaced — mgmt is no longer 2-on-`pve-01`, so the asymmetric-availability reasoning it documented no longer applies.
 - **Amendment (2026-10-28): node names renumbered to match hosts.** Before any Vault VM existed, the relocated node was renamed so `vault-01`/`vault-02`/`vault-03` live on `pve-01`/`pve-02`/`pve-03` (IPs stay with names: `.20`/`.21`/`.22`). The placement principle (one Raft voter per hypervisor) is unchanged; only which name sits on pve-02 versus pve-03 changed. Tracked in HOMELAB-21.
-- **`prod-gpu-01` is added to homelab-prod** at `192.168.50.34`, taking the cluster from 4 nodes to 5. Tier 1's verification gate changes from "4 nodes Ready" to "5 nodes Ready." The node is provisioned in Phase 1.3 like every other VM but joins with a taint so nothing schedules there by accident.
-- **ADR-008's "ext4 root, no ZFS" pattern gains a documented exception.** `zfs_arc_max` must be explicitly capped on `pve-07` (~8–12GB); 64GB shared between a GPU node VM, a build VM, `mgmt-02`, and an uncapped ARC would otherwise get tight.
-- **The vLLM spike's "GPU-bearing nodes added later" line is satisfied**, but the `g5.xlarge` burst path is deliberately **retained** as the escape hatch for anything exceeding 12GB VRAM.
+- **ADR-008's "ext4 root, no ZFS" pattern gains a documented exception.** `zfs_arc_max` must be explicitly capped on `pve-07` (~8–12GB); 64GB shared between its VMs and an uncapped ARC would otherwise get tight.
 - **Accepted costs, stated plainly:**
-  - **One consumer GPU = one VM.** No vGPU (NVIDIA licenses it for datacenter cards only) and no MIG (A100/H100+). The "GPU node pool" is exactly one node. Sharing across pods is possible via the NVIDIA device plugin's time-slicing (`replicas: N`), which provides **no memory isolation and no fault isolation** — one greedy pod can OOM its neighbors. Fine for a lab; do not build a multi-tenant GPU SLO on it.
-  - **12GB VRAM is an inference/small-fine-tune ceiling**, not a training rig: quantized 7B–14B serving, LoRA fine-tunes, and KServe/vLLM drills, yes; 24GB+ workloads still go to AWS.
-  - **Blackwell (GB205) is new silicon.** GPU Operator driver container + RKE2 `profile: cis` + SELinux enforcing is a known-friction stack on a fresh driver branch. `prod-gpu-01` must **not** be the first node the CIS profile is proven on — get the profile working on the M920q nodes first.
-  - **Power and noise** are materially higher than a ThinkCentre (idle roughly 70–100W vs ~15W, spiking past 400W under GPU load). Explicitly accepted: the box runs 24/7 in the home office and this was judged acceptable.
+  - **Power and noise** are materially higher than a ThinkCentre (idle well above a ThinkCentre's ~15W, and more under load). Explicitly accepted: the box runs 24/7 in the home office and this was judged acceptable.
   - **Single-homed workstation.** With the clean break, the MacBook Pro is the only machine holding the GPG key for `pass`, break-glass credentials, and GCP KMS access. Loss of the laptop means a period of no platform access. Explicitly accepted as a buy-a-new-laptop event rather than mitigated with a second trusted endpoint — which is the whole point of reason (1).
   - **Bare-metal Linux on a desk** is gone as a rehearsal surface, but ADR-008 already traded that away fleet-wide. No new loss.
-- **Reversibility is high and worth stating:** nothing here is a one-way door. Reinstalling a desktop OS on `pve-07` is an afternoon, and Proxmox even preserves the option of a GPU-passthrough desktop VM if the clean break is ever regretted.
+- **Reversibility is high and worth stating:** nothing here is a one-way door. Reinstalling a desktop OS on `pve-07` is an afternoon.
 
-**Trigger to revisit.** (a) **A NAS is acquired** — revisit *where `nfs-01` and Garage live*, not the pool layout (see [Future Upgrades](future-upgrades.md)); (b) GPU contention becomes real, meaning time-slicing's lack of isolation actually bites, at which point the honest answer is a second GPU or datacenter-class hardware, not more slicing; (c) a workload needs >12GB VRAM, which is the `g5.xlarge` path, not a rebuild; (d) `pve-07` power draw stops being acceptable, in which case roles 2–3 become cordon/Wake-on-LAN-gated rather than standing, subject to keeping Proxmox quorum and platform workloads available (ADR-012).
+**Trigger to revisit.** (a) **A NAS is acquired** — revisit *where `nfs-01` and Garage live*, not the pool layout (see [Future Upgrades](future-upgrades.md)); (b) `pve-07` power draw stops being acceptable, in which case role 2 becomes cordon/Wake-on-LAN-gated rather than standing, subject to keeping Proxmox quorum and platform workloads available (ADR-012).
 
 ---
 
@@ -214,7 +206,7 @@ Retain VM sizes and physical placements. The additional capacity remains availab
 
 **Network:** all home network equipment is Ubiquiti UniFi. Bootstrap management uses native/untagged VLAN 40 on host-facing switch ports, a VLAN-aware vmbr0, and an existing working UniFi gateway/DNS path independent of future VyOS VMs. Preserve existing switch/AP management and configure matching uplinks. Corosync initially uses the wired management network as a lab compromise: measure latency below 5 ms and avoid contention from backups/migrations. Proxmox recommends a dedicated physical NIC; a separate VLAN on the same NIC does not supply physical redundancy.
 
-**Consequences:** join empty nodes before guest provisioning; use cluster-wide unique VM/CT IDs. Node-local storage remains node-local. Restrict local-lvm to the six ext4 hosts and local-zfs to pve-07 after joining. Intel/AMD membership is acceptable, but cross-vendor live migration is not a supported assumption; GPU passthrough further constrains guest movement. Automation targets explicit nodes and storage IDs even when using a shared cluster API endpoint. Tokens/permissions are cluster-scoped; do not recreate the same account independently on every member.
+**Consequences:** join empty nodes before guest provisioning; use cluster-wide unique VM/CT IDs. Node-local storage remains node-local. Restrict local-lvm to the six ext4 hosts and local-zfs to pve-07 after joining. Intel/AMD membership is acceptable, but cross-vendor live migration is not a supported assumption. Automation targets explicit nodes and storage IDs even when using a shared cluster API endpoint. Tokens/permissions are cluster-scoped; do not recreate the same account independently on every member.
 
 **Build procedure:** [Day-one Proxmox checklist](proxmox-day-one.md). Final hostname and management address must be set before joining. Seven members visible, healthy quorum, and laptop access after reboot define the day-one milestone; the rest of Tier 0 follows.
 
@@ -277,18 +269,18 @@ Use managed Tailscale's free Personal plan for restricted remote management; def
 - **The Barman plugin rather than `barmanObjectStore`.** The in-tree Barman support is deprecated in favor of CNPG-I plugins.
 
 **Consequences.**
-- **Isolation.** An LXC shares pve-07's kernel, so a container escape reaches a host that also runs agents-01 and later the GPU VM. The container is unprivileged, and Garage needs no extra privileges.
+- **Isolation.** An LXC shares pve-07's kernel, so a container escape reaches a host that also runs agents-01. The container is unprivileged, and Garage needs no extra privileges.
 - **Tooling.** OpenTofu gains a container resource next to the VM module. The Ansible baseline for an LXC is separate from `vm_baseline`.
 - **Garage doesn't serve TLS,** so the role puts a TLS front end on its S3 port.
 - **Until the off-site copy exists,** backups are on-premises only, and a fire or a theft takes both copies.
-- **Reboots.** pve-07 reboots for GPU and Tier 5 work pause backups. CNPG keeps WAL on the primary until the archive is reachable again.
+- **Reboots.** pve-07 reboots pause backups. CNPG keeps WAL on the primary until the archive is reachable again.
 - **Fast-path scope** grows by three epics, about four stories.
 
 ## ADR-016 — gpu-01, a bare-metal inference server outside the Proxmox cluster (2026-12-20)
 
-**Status:** Accepted by the owner, 2026-12-20. Story [HOMELAB-134](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-134); built in homelab-infra (`inference_host`). Adds a host to the [network reference](02-network-reference.md). It does not change Tier 5's `prod-gpu-01` plan on pve-07 (ADR-011).
+**Status:** Accepted by the owner, 2026-12-20. Story [HOMELAB-134](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-134); built in homelab-infra (`inference_host`). Adds a host to the [network reference](02-network-reference.md).
 
-**Context.** The self-hosted coding agents (agents-01) and the CI runners (ci-01) called a hosted API for an open-weight coding model. The owner built a dedicated GPU server to serve that model in the lab: a Supermicro H13SSL-NT with an EPYC 9124, 64 GB of ECC RAM, a 2 TB PCIe 5 NVMe, one RTX Pro 6000 Max-Q (96 GB), and a 100 GbE NIC kept for a future storage server. pve-07's RTX 5070 (12 GB) can't hold a model of this size.
+**Context.** The self-hosted coding agents (agents-01) and the CI runners (ci-01) called a hosted API for an open-weight coding model. The owner built a dedicated GPU server to serve that model in the lab: a Supermicro H13SSL-NT with an EPYC 9124, 64 GB of ECC RAM, a 2 TB PCIe 5 NVMe, one RTX Pro 6000 Max-Q (96 GB), and a 100 GbE NIC kept for a future storage server.
 
 **Decision.**
 1. **Bare metal, not a Proxmox host or guest.** `gpu-01` runs Rocky Linux 10 at 192.168.40.105 on VLAN 40. It doesn't join `homelab-pve`, and OpenTofu doesn't manage it.

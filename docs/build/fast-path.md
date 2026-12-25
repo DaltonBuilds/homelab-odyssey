@@ -111,7 +111,6 @@ Nothing here is dropped. Resume in the order above, or earlier when a trigger fi
 | [Guest imports into OpenTofu](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-86) | before any OpenTofu change near guests 110/111/120–122 |
 | [OpenBao 2.7 seal plugin](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-71) | before any OpenBao upgrade |
 | 1.9 homelab-dev, 1.10 homelab-mgmt (Talos), 2.13 | wanting staging or the management plane |
-| `prod-gpu-01` | Tier 5 / GPU workloads |
 | 2.4c Let's Encrypt, 2.5, 2.7 ExternalDNS | public exposure; too many static DNS names |
 | 2.9–2.11 Harbor / air-gap / Zarf, 2.14–2.16 | supply-chain work |
 | Full 1.5 hardening, Tier 3 (observability, Keycloak), Tier 4+ | after the platform is in daily use |

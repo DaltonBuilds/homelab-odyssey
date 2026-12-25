@@ -19,7 +19,7 @@ This is the entry point for the build. Work through the tiers **sequentially** �
 ## Canonical build order
 
 0. **Project tracking — YouTrack Cloud** — project `Homelab` (`HOMELAB`); the MCP integration is connected. See the [work breakdown](build/work-breakdown.md).
-1. [Tier 0 · Foundation](build/tier-0-foundation.md) — Proxmox on all seven nodes (incl. pve-07 + GPU passthrough prep), VLANs across both switches, VyOS BGP fabric, OpenBao HA + engines
+1. [Tier 0 · Foundation](build/tier-0-foundation.md) — Proxmox on all seven nodes (incl. pve-07), VLANs across both switches, VyOS BGP fabric, OpenBao HA + engines
 2. [Tier 1 · Platform Provisioning](build/tier-1-platform-provisioning.md) — OpenTofu/Ansible with Vault auth, storage tier, RKE2 (prod/dev) + Talos (mgmt)
 3. [Tier 2 · Platform Services](build/tier-2-platform-services.md) — Cilium BGP + DNS, ESO, cert-manager, Harbor, Flux, Zarf, Kyverno, supply chain
 4. [Tier 3 · Observability & Identity](build/tier-3-observability-identity.md) — metrics/logs/traces, Falco/Tetragon, Keycloak OIDC (Operator + declarative realm) + oauth2-proxy, OpenCost

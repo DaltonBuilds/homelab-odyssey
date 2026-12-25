@@ -115,11 +115,6 @@ spec:
         - "1"
 ```
 
-**Where it runs *(updated v5.4)*.** The "GPU-bearing node added later" is no longer hypothetical — `prod-gpu-01` on pve-07 carries an RTX 5070 (12GB), joined to homelab-prod and tainted `nvidia.com/gpu=true:NoSchedule` (ADR-011). Two constraints shape what this spike can actually prove:
-
-- **12GB VRAM is the ceiling.** Comfortable for quantized 7B–14B serving and `--tensor-parallel-size 1`; not enough for unquantized larger models or meaningful tensor parallelism. The **AWS `g5.xlarge` burst path is deliberately retained** for anything above 12GB — do not delete it from the plan just because local GPU exists.
-- **No hardware isolation between tenants.** One consumer GPU means no vGPU and no MIG. Multi-tenant serving on this node is NVIDIA device-plugin time-slicing (`replicas: N`), which shares memory with no isolation — a single request with a large KV cache can OOM its neighbours. Fine for drills and single-tenant serving; if the friend/tenant scenario in the trigger above becomes real *concurrent* load, that is the signal for a second GPU or a `g5` burst, not more slicing.
-
 ## NAS — Relocating the Storage Tier *(conditional; the storage SPOF is the real driver)*
 
 **What it is:** A dedicated NAS appliance or build, absorbing the bulk/cold storage tier that currently lives as VMs on pve-01.

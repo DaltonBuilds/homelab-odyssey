@@ -6,7 +6,7 @@
 
 ## Tier 0 — Foundation
 
-**Purpose:** Establish the substrate everything else depends on. By the end of Tier 0, you have all seven physical hypervisors online (pve-01/02 standing platform + dev, pve-03 spare + vault-03 host, pve-04/05/06 hosting the homelab-prod node VMs, pve-07 GPU + build + mgmt-02 host), a redundant BGP routing fabric, and a fully-configured OpenBao HA cluster with PKI, Transit, SSH OTP, and Database engines ready to issue credentials. **No Kubernetes exists yet.** Nothing in higher tiers can begin until Tier 0 verification passes.
+**Purpose:** Establish the substrate everything else depends on. By the end of Tier 0, you have all seven physical hypervisors online (pve-01/02 standing platform + dev, pve-03 spare + vault-03 host, pve-04/05/06 hosting the homelab-prod node VMs, pve-07 build + mgmt-02 host), a redundant BGP routing fabric, and a fully-configured OpenBao HA cluster with PKI, Transit, SSH OTP, and Database engines ready to issue credentials. **No Kubernetes exists yet.** Nothing in higher tiers can begin until Tier 0 verification passes.
 
 **Why this tier exists separately:** v3 treated Vault as an application — Phase 6, after the cluster existed. That created a circular dependency (Ansible needed secrets to build the cluster; Vault lived in the cluster Ansible built). v4 inverts this: Vault is foundation, every later tier consumes it.
 
@@ -92,37 +92,27 @@ Each M920q hosts exactly **one** homelab-prod node VM (pve-04 → prod-cp-01, pv
 - [ ] Stage the Ubuntu Server 26.04 amd64 cloud image on local storage on each
 - [ ] Confirm all three management IPs are outside the edge-router DHCP range
 
-#### pve-07 (Tower — Ryzen 9 7900X, 64GB / 2× 2TB WD_BLACK SN850X NVMe / RTX 5070) *(v5.4)*
+#### pve-07 (Tower — Ryzen 9 7900X, 64GB / 2× 2TB WD_BLACK SN850X NVMe) *(v5.4)*
 
-The former home-office workstation, reassigned to the fleet (ADR-011). This is the fleet's only GPU host, only ZFS-root host, and the most capable single machine in the inventory. It carries three standing roles: `mgmt-02` (relocated quorum node), the amd64 build host, and — from Tier 5 — `prod-gpu-01`.
+The former home-office workstation, reassigned to the fleet (ADR-011). This is the fleet's only ZFS-root host and the most capable single machine in the inventory. It carries two standing roles: `mgmt-02` (relocated quorum node) and the amd64 build host.
 
 **Pre-install (do these before flashing — order matters):**
 
 - [ ] Confirm nothing on the existing Fedora install is needed. *(Confirmed at planning time: nothing to rescue. Both NVMe sticks get wiped.)*
 - [x] **Matching drives verified 2026-09-13:** two WD_BLACK SN850X 2000GB NVMes; owner-provided `lsblk` confirms both models and capacities.
-- [ ] **Verify both M.2 slots run at full lanes with the RTX 5070 populated.** On AM5, the second M.2 is often chipset-attached; a mirror across one CPU-attached and one chipset-attached slot is workable but caps mirror write throughput. Check the board manual's lane-sharing table — this is a "know it now" item, not a blocker
-- [ ] Enable **IOMMU / AMD-Vi** and **SVM** in UEFI; disable Secure Boot (or enroll keys) as required for the passthrough path
+- [ ] **Verify both M.2 slots run at full lanes.** On AM5, the second M.2 is often chipset-attached; a mirror across one CPU-attached and one chipset-attached slot is workable but caps mirror write throughput. Check the board manual's lane-sharing table — this is a "know it now" item, not a blocker
+- [ ] Enable **SVM** in UEFI
 - [ ] Note the onboard NIC's link speed (Ryzen 7000 boards commonly ship 2.5GbE). If it is 2.5GbE and the switch port is 1GbE, that ceiling matters later if a Garage replica or nfs-01 lands here
 
 **Install:**
 
 - [ ] Install Proxmox VE selecting **ZFS RAID1 (mirror)** across both 2TB WD_BLACK SN850X NVMe sticks — **~1.8TiB practically usable** after ZFS overhead. *(Deliberate exception to ADR-008's ext4-on-single-disk pattern; rationale and the full space budget are in ADR-011.)*
-- [ ] **Retain the VM budget (ADR-011):** ~50GiB host allowance + 60GiB `mgmt-02` + 200GiB build VM + 250GiB `prod-gpu-01`. The verified ~1.8TiB mirror leaves roughly 1.2–1.3TiB uncommitted before future data and free-space reserve. Keep that headroom for snapshots, caches, and measured growth; defer extra standing storage services.
+- [ ] **Retain the VM budget (ADR-011):** ~50GiB host allowance + 60GiB `mgmt-02` + 200GiB build VM. The verified ~1.8TiB mirror leaves roughly 1.4–1.5TiB uncommitted before future data and free-space reserve. Keep that headroom for snapshots, caches, and measured growth; defer extra standing storage services.
 - [ ] Management IP `192.168.40.66`, gateway `192.168.40.1` (UniFi, confirmed); hostname `pve-07`; apt update + dist-upgrade
-- [ ] **Cap the ARC:** write `options zfs zfs_arc_max=10737418240` (10GB) to `/etc/modprobe.d/zfs.conf`, then `update-initramfs -u` and reboot. 64GB shared between `mgmt-02`, a build VM, `prod-gpu-01`, and an uncapped ARC will otherwise get tight
-- [ ] Configure `vmbr0` to accept trunked VLANs **40 and 50** (40 for `mgmt-02` and management, 50 for `prod-gpu-01`)
+- [ ] **Cap the ARC:** write `options zfs zfs_arc_max=10737418240` (10GB) to `/etc/modprobe.d/zfs.conf`, then `update-initramfs -u` and reboot. 64GB shared between its VMs and an uncapped ARC will otherwise get tight
+- [ ] Configure `vmbr0` to accept trunked VLANs **40 and 50** (40 for `mgmt-02` and management)
 - [ ] Stage the Ubuntu Server 26.04 amd64 cloud image **and** the Talos `metal-amd64.iso` (this host runs both a Talos mgmt node and Ubuntu-based RKE2/build VMs)
 - [ ] Confirm the management IP is outside the edge-router DHCP range
-
-**GPU passthrough prep** *(config only — no VM consumes the GPU until Tier 5):*
-
-- [ ] Follow the [GPU passthrough preflight](pve-07-gpu-passthrough.md). Verify firmware IOMMU support and the active bootloader before changing kernel parameters. AMD IOMMU is normally enabled by the kernel when firmware exposes it; `iommu=pt` is optional. Use `update-grub` for GRUB or `proxmox-boot-tool refresh` for systemd-boot after editing the appropriate configuration.
-- [ ] Confirm the GPU sits in its own IOMMU group: `for d in /sys/kernel/iommu_groups/*/devices/*; do echo "$(basename $(dirname $(dirname $d))) $(basename $d)"; done | sort -n`
-- [ ] Blacklist the host drivers (`nouveau`, `nvidia`) and bind `vfio-pci` to the GPU's PCI IDs (both the VGA function and its HDMI audio function) via `/etc/modprobe.d/`
-- [ ] `lspci -nnk` shows `Kernel driver in use: vfio-pci` on the GPU after reboot
-- [ ] **Do not install NVIDIA drivers on the Proxmox host** — the driver belongs inside the guest that receives the passthrough
-
-> **Sequencing note.** Roles 1–2 (mgmt-02, build host) need only the install above. The GPU is *prepared* here and *consumed* in Tier 5. Deliberately do not make `prod-gpu-01` the first node you prove the RKE2 CIS profile on — GPU Operator driver container + `profile: cis` + SELinux enforcing on a fresh Blackwell driver branch is a known-friction stack, and you want the CIS profile already working on boring hardware (pve-04/05/06) before adding a new variable. See ADR-011.
 
 #### Verification
 
@@ -133,7 +123,6 @@ The former home-office workstation, reassigned to the fleet (ADR-011). This is t
 - [ ] Ubuntu 26.04 cloud image + VyOS/Talos ISOs visible in the relevant Proxmox storage pools
 - [ ] All seven hosts joined to `homelab-pve`; `pvecm status` reports seven nodes, seven expected votes, quorum four, and `Quorate: Yes`; no HA-managed guests
 - [ ] `zpool status` on pve-07 shows a healthy 2-way mirror; `arc_summary` reflects the capped `zfs_arc_max` *(v5.4)*
-- [ ] `lspci -nnk` on pve-07 shows the RTX 5070 bound to `vfio-pci` *(v5.4)*
 
 ---
 
@@ -1238,7 +1227,7 @@ You may not advance to Tier 1 until **every** item below passes.
 
 #### Hypervisor & network
 
-- [ ] All seven Proxmox hosts operational, accessible from workstation, joined to `homelab-pve` with healthy quorum and no HA-managed guests *(v5.4: pve-07 included — plus a healthy ZFS mirror and the GPU bound to `vfio-pci`)*
+- [ ] All seven Proxmox hosts operational, accessible from workstation, joined to `homelab-pve` with healthy quorum and no HA-managed guests *(v5.4: pve-07 included — plus a healthy ZFS mirror)*
 - [ ] Both switches use the Phase 0.2 native/tagged port matrix; the Flex-to-upstream link carries 10/40/50/60 (and 70 when used), with matching native VLAN settings. Test guest traffic from pve-07 through its Flex host port and the inter-switch uplink.
 - [x] `ping 192.168.40.12` succeeds (VRRP virtual IP responds). *Verified 2026-10-28 from VLAN 40 hosts; Tailscale does not route the VIP to a remote workstation.*
 
