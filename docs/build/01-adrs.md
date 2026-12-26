@@ -260,7 +260,7 @@ Use managed Tailscale's free Personal plan for restricted remote management; def
 1. **Garage moves onto the fast path, before the FP-gate.** It runs as `garage-01`, an **unprivileged LXC on pve-07**: 2 cores, a 1 GiB memory limit, and a 500 GB `local-zfs` mount point for its data, at 192.168.40.53 on VLAN 40. It is a single node, and each consumer gets its own bucket and key, kept in OpenBao.
 2. **Postgres backs up with CNPG's Barman Cloud plugin** (CNPG-I) to Garage: continuous WAL archiving plus scheduled base backups. A restore is a `Cluster` with `bootstrap.recovery`. This replaces the interim `pg_dump`.
 3. **App volumes back up with VolSync** (restic) to Garage. An app's PVC names a `ReplicationDestination` as its `dataSourceRef`, so a recreated PVC fills itself from the latest backup. Velero (Phase 4.14) stays planned for whole-cluster DR. It is not used for per-app restores.
-4. **The off-site copy** to AWS S3 with Object Lock (1.11c/d) comes first after the FP-gate.
+4. **The off-site copy** to AWS S3 with Object Lock (1.11c/d) comes first after the FP-gate. *(Deferred by the owner on 2026-12-25; see [Recommended order to resume](fast-path.md#recommended-order-to-resume).)*
 
 **Rationale.**
 - **Host.** pve-07 isn't pve-01, so losing one host can't take both the app data (nfs-01) and its backups. pve-07's 2×2 TB NVMe mirror gives Garage disk redundancy that nfs-01's single disk lacks, and the 2026-09 failure-domain review already named it as the place for Garage.
