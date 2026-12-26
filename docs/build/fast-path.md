@@ -89,11 +89,13 @@ homelab-prod meets the definition of done. [Forgejo](https://daltonbuilds.youtra
 
 ## Recommended order to resume
 
-1. **The off-site copy:** Garage → AWS S3 with Object Lock (1.11c/d). Garage now holds Forgejo's only backups, and they are on-premises: one fire or theft takes both copies.
-2. **RKE2 etcd snapshots to Garage (1.11a/b) and restore drills (1.11g),** once the off-site copy exists.
-3. **[HOMELAB-119](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-119):** disable the e1000e NIC offloads fleet-wide, as a maintenance procedure, one host at a time. A hang already took pve-05 off the network.
-4. **Forgejo follow-ups:** Git over SSH (its own LoadBalancer IP, a DNS record and a Tailscale policy entry), and GitHub pull mirrors of the homelab repos (Phase 4.10). OIDC waits for Keycloak in Tier 3.
-5. **Then the table below,** as its triggers fire. Full 1.5 hardening and Tier 3 come once the platform is in daily use.
+*Revised 2026-12-25 (owner): monitoring comes first and the off-site copy is deferred.*
+
+1. **Slim monitoring and alerting on homelab-prod:** a small part of Tier 3 (3.1, 3.9) pulled forward. Prometheus, Grafana and Alertmanager, with alerts for hosts or nodes down, failed or stale backups, expiring certificates, Flux failures, and disks filling up or failing. The guide puts this on homelab-mgmt, which doesn't exist yet. Because it runs on the cluster it watches, a heartbeat to an outside service covers the whole cluster going down. Include the two leftovers from [HOMELAB-119](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-119): reporting `Hardware Unit Hang`, and pve-05's NVMe error rate. Its main fix, TSO/GSO off on pve-01 to pve-06, was rolled out on 2026-12-06 ([HOMELAB-120](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-120)).
+2. **Forgejo follow-ups:** Git over SSH (its own LoadBalancer IP, a DNS record and a Tailscale policy entry), and GitHub pull mirrors of the homelab repos (Phase 4.10). OIDC waits for Keycloak in Tier 3.
+3. **Then the table below,** as its triggers fire. Full 1.5 hardening and the rest of Tier 3 come once the platform is in daily use.
+
+**The off-site copy (1.11c/d) is deferred.** Garage holds Forgejo's only backups and they are on-premises, so one fire or theft takes both copies. The owner accepts that while the data is replaceable. When it's resumed, compare Cloudflare R2 and Backblaze B2 (10 GB free each) with AWS S3 before building. The design in Phase 1.11 also needs updating: its sync job runs on homelab-mgmt, and it leaves out the CNPG and VolSync buckets. The OpenBao Raft snapshots must go off-site too, because the backup keys live in OpenBao.
 
 The owner's other project tracks its own work on homelab-prod (HOMELAB-122 to 126) and schedules it separately from this list. The backlog also holds the golden-image spike (HOMELAB-117) and the OpenBao election-time tuning (HOMELAB-70).
 
@@ -103,8 +105,8 @@ Nothing here is dropped. Resume in the order above, or earlier when a trigger fi
 
 | Item | Trigger to pull it forward |
 |---|---|
-| **First after the FP-gate:** Garage → AWS S3 Object Lock (1.11c/d) | backups are on-premises only until then |
-| RKE2 etcd snapshots to Garage (1.11a/b), restore drills (1.11g) | after the off-site copy |
+| Off-site copy of Garage and the OpenBao snapshots (1.11c/d) | Forgejo holds something that exists nowhere else, or an app stores real customer data |
+| RKE2 etcd snapshots to Garage (1.11a/b), restore drills (1.11g) | with the off-site copy, or sooner if etcd needs a copy off pve-01 and pve-04 |
 | [0.8 Transit](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-58) | Harbor/Cosign or an app needing encryption-as-a-service |
 | [0.9 SSH OTP](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-60) + 1.6 | when moving off cloud-init SSH keys |
 | [0.10 Database engine](https://daltonbuilds.youtrack.cloud/issue/HOMELAB-61) | wanting dynamic database credentials |
@@ -113,7 +115,7 @@ Nothing here is dropped. Resume in the order above, or earlier when a trigger fi
 | 1.9 homelab-dev, 1.10 homelab-mgmt (Talos), 2.13 | wanting staging or the management plane |
 | 2.4c Let's Encrypt, 2.5, 2.7 ExternalDNS | public exposure; too many static DNS names |
 | 2.9–2.11 Harbor / air-gap / Zarf, 2.14–2.16 | supply-chain work |
-| Full 1.5 hardening, Tier 3 (observability, Keycloak), Tier 4+ | after the platform is in daily use |
+| Full 1.5 hardening, the rest of Tier 3 (logs, traces, Keycloak), Tier 4+ | after the platform is in daily use |
 
 Tier 1 and 2 epics that aren't on the path haven't been created in YouTrack. Create them from the [work breakdown](work-breakdown.md) when they're resumed.
 
